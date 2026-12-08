@@ -233,6 +233,10 @@ $una-columna: 900px;
   @include una-columna {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
+    // Cada fila del alto de su contenido: en pantalla completa la grilla
+    // tiene alto fijo y sin esto achicaba las filas (cámara, fotos y oferta
+    // quedaban encimadas)
+    grid-auto-rows: max-content;
     grid-template-areas: 'cam' 'fotos' 'oferta' 'chat' 'desc';
     gap: 16px;
   }
@@ -293,7 +297,8 @@ $una-columna: 900px;
 
   @include una-columna {
     height: auto;
-    aspect-ratio: 4 / 3;
+    // Casi el formato de las fotos (16:9): menos franjas negras
+    aspect-ratio: 16 / 10;
   }
 }
 
@@ -1374,9 +1379,16 @@ $una-columna: 900px;
 
   .cabeceraFila {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-top: 0;
+  }
+
+  // El título nunca más angosto que esto: si los botones no entran al lado
+  // (martillero: "Panel del martillero" + "Ver catálogo"), bajan a otra línea
+  .cabeceraTexto {
+    flex: 1 1 180px;
   }
 
   .titulo {
