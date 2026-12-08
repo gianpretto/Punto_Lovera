@@ -760,8 +760,11 @@ export default function SubastaActiva() {
                 <CamaraVivo stream={camara.stream} placeholder={<CamaraApagada />} />
               )}
               <p className={styles.martilleros}>
-                <span className={styles.martillerosLabel}>Martilleros</span>
-                <span>{NOMBRES_MARTILLEROS}</span>
+                {/* Con la cámara prendida: quién está transmitiendo */}
+                <span className={styles.martillerosLabel}>
+                  {camara.nombre ? 'Martillero' : 'Martilleros'}
+                </span>
+                <span>{camara.nombre ?? NOMBRES_MARTILLEROS}</span>
               </p>
             </section>
 

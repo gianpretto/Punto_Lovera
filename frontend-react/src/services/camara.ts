@@ -7,7 +7,7 @@ import { API_URL } from './api';
 // el socket solo sirve para presentarlos. Demora típica 0,2–0,4 s.
 
 type Senal = { from: string; description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
-type ConfigCamara = { auctionId: string; iceServers: RTCIceServer[] };
+type ConfigCamara = { auctionId: string; iceServers: RTCIceServer[]; nombre?: string | null };
 
 // Calidad pensada para un recuadro chico y ~30 espectadores en P2P: el
 // martillero sube una copia por espectador (≈ 0,6 Mbps cada una)
@@ -33,6 +33,8 @@ function bajaDemora(pc: RTCPeerConnection) {
 export function useCamaraEspectador(socket: Socket | null, auctionId: string | undefined) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [transmitiendo, setTransmitiendo] = useState(false);
+  /** Quién transmite (nombre del martillero) */
+  const [nombre, setNombre] = useState<string | null>(null);
 
   useEffect(() => {
     if (!socket || !auctionId) return;
@@ -62,12 +64,14 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
       ice = c.iceServers;
       activa = true;
       setTransmitiendo(true);
+      setNombre(c.nombre ?? null);
       pedir();
     };
     const onOff = (c: { auctionId: string }) => {
       if (c.auctionId !== auctionId) return;
       activa = false;
       setTransmitiendo(false);
+      setNombre(null);
       cerrar();
     };
     const onSenal = async ({ from, description, candidate }: Senal) => {
@@ -114,10 +118,11 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
       socket.off('disconnect', cerrar);
       cerrar();
       setTransmitiendo(false);
+      setNombre(null);
     };
   }, [socket, auctionId]);
 
-  return { stream, transmitiendo };
+  return { stream, transmitiendo, nombre };
 }
 
 export type EstadoEmisor = 'apagada' | 'pidiendo' | 'conectando' | 'en-vivo' | 'error';

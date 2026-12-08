@@ -462,12 +462,12 @@ $una-columna: 900px;
 }
 
 .seVendeLote {
-  font-size: 12px;
+  font-size: 18px;
   font-weight: 700;
   color: t.$gris-texto;
 
   @include t.mobile {
-    font-size: 10px;
+    font-size: 13px;
   }
 }
 
@@ -1094,6 +1094,7 @@ $una-columna: 900px;
 .loteEtiquetas {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 12px;
   margin: 0;
   font-weight: 700;
@@ -1101,6 +1102,12 @@ $una-columna: 900px;
   line-height: 13px;
   color: t.$verde;
   text-transform: uppercase;
+
+  // "LOTE 2" más grande (pedido del cliente)
+  span:first-child {
+    font-size: 20px;
+    line-height: 24px;
+  }
 }
 
 .loteTitulo {

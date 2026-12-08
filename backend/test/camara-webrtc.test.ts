@@ -38,7 +38,8 @@ describe('Cámara en vivo por WebRTC', () => {
     martillero.emit('cam:start', { auctionId });
     const started = await martillero.waitFor('cam:started');
     expect(started.iceServers.length).toBeGreaterThan(0);
-    await usuario.waitFor('cam:on');
+    // Debajo de la cámara se muestra quién transmite
+    expect((await usuario.waitFor('cam:on')).nombre).toBeTruthy();
 
     // El que entra después también se entera
     const tarde = app.room({ token: U });

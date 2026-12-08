@@ -1,4 +1,7 @@
 import { Server, Socket } from 'socket.io';
+import { eq } from 'drizzle-orm';
+import { db } from '../config/db';
+import { users } from '../db/schema';
 import { env } from '../config/env';
 import { esStaff } from '../services/visibilidad';
 import { autoOpenOnStream } from '../services/live.service';
@@ -18,7 +21,7 @@ import { broadcastRoomState } from '../services/realtime.service';
  *   ← 'cam:viewer' { auctionId, viewerId }   (alguien quiere mirar: mandarle una oferta)
  *   ← 'cam:viewer-left' { auctionId, viewerId }
  * Espectador (cualquiera que haya entrado a la sala):
- *   ← 'cam:on' { auctionId, iceServers } / 'cam:off' { auctionId }
+ *   ← 'cam:on' { auctionId, iceServers, nombre } / 'cam:off' { auctionId }
  *   → 'cam:watch' { auctionId }
  * Los dos:
  *   → 'cam:signal' { to, description? | candidate? }  ← 'cam:signal' { from, ... }
@@ -28,6 +31,8 @@ import { broadcastRoomState } from '../services/realtime.service';
 
 /** Socket que transmite en cada subasta (en memoria: una sola réplica) */
 const emisores = new Map<string, string>();
+/** Nombre de quien transmite (se muestra debajo de la cámara en la sala) */
+const nombres = new Map<string, string>();
 
 const sala = (auctionId: string) => `auction:${auctionId}`;
 
@@ -56,13 +61,18 @@ const puedeSenalizar = limite(600, 10_000);
 export const camaraTransmitiendo = (auctionId: string) => emisores.has(auctionId);
 
 /** Datos de conexión para los navegadores (STUN/TURN). */
-const configCamara = (auctionId: string) => ({ auctionId, iceServers: env.video.iceServers });
+const configCamara = (auctionId: string) => ({
+  auctionId,
+  iceServers: env.video.iceServers,
+  nombre: nombres.get(auctionId) ?? null,
+});
 
 export function registerCamaraHandlers(io: Server) {
   const salaDe = (socketId: string) => io.sockets.sockets.get(socketId)?.rooms;
 
   function cortar(auctionId: string) {
     emisores.delete(auctionId);
+    nombres.delete(auctionId);
     io.to(sala(auctionId)).emit('cam:off', { auctionId });
   }
 
@@ -98,6 +108,19 @@ export function registerCamaraHandlers(io: Server) {
         io.to(anterior).emit('cam:replaced', { auctionId });
       }
       emisores.set(auctionId, socket.id);
+      try {
+        const [u] = await db
+          .select({ firstName: users.firstName, lastName: users.lastName })
+          .from(users)
+          .where(eq(users.id, socket.data.userId));
+        const nombre = u ? `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() : '';
+        if (nombre) nombres.set(auctionId, nombre);
+        else nombres.delete(auctionId);
+      } catch {
+        nombres.delete(auctionId);
+      }
+      // Pudo haberse cortado mientras se buscaba el nombre
+      if (emisores.get(auctionId) !== socket.id) return;
       socket.emit('cam:started', configCamara(auctionId));
       socket.to(sala(auctionId)).emit('cam:on', configCamara(auctionId));
       // El remate empieza cuando empieza la transmisión (como con OBS)
