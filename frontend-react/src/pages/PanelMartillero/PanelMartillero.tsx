@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import LivePlayer from '../../components/LivePlayer/LivePlayer';
 import CamaraVivo from '../../components/CamaraVivo/CamaraVivo';
-import { useCamaraEmisor } from '../../services/camara';
+import { useCamaraEmisor, useCamaraEnSala } from '../../services/camara';
 import { useAuth } from '../../services/AuthContext';
 import { api, ApiError, getToken } from '../../services/api';
 import { useAuctionRoom } from '../../services/useAuctionRoom';
@@ -126,9 +126,10 @@ export default function PanelMartillero() {
   const esMartillero = user?.role === 'MARTILLERO' || user?.role === 'ADMIN';
   const token = user ? getToken() : null;
 
-  const { state, connected } = useAuctionRoom(esMartillero ? id : undefined, token);
+  const { state, connected, socket } = useAuctionRoom(esMartillero ? id : undefined, token);
   // Cámara de este dispositivo directo a la sala (VIDEO_MODE=webrtc)
   const emisor = useCamaraEmisor(esMartillero ? id : undefined, token);
+  const camaraEnSala = useCamaraEnSala(socket, esMartillero ? id : undefined);
   const lotActual = state?.lot ?? null;
 
   const [auction, setAuction] = useState<AuctionApi | null>(null);
@@ -779,7 +780,24 @@ export default function PanelMartillero() {
               )}
               {emisor.error && <p className={styles.senalNo}>{emisor.error}</p>}
               {emisor.estado === 'apagada' || emisor.estado === 'error' ? (
-                <button className={styles.btnNegro} onClick={emisor.prender} disabled={!stream}>
+                <button
+                  className={styles.btnNegro}
+                  onClick={() => {
+                    // Si ya transmite otro martillero (u otra pestaña), prender corta la suya
+                    const otraPrendida = camaraEnSala?.prendida ?? Boolean(state?.auction.cameraOn);
+                    if (
+                      otraPrendida &&
+                      !window.confirm(
+                        `${camaraEnSala?.nombre ? `${camaraEnSala.nombre} ya está` : 'Ya hay otro martillero'} transmitiendo. ` +
+                          '¿Prender tu cámara igual? Su transmisión se corta y la sala pasa a verte a vos.',
+                      )
+                    ) {
+                      return;
+                    }
+                    emisor.prender();
+                  }}
+                  disabled={!stream}
+                >
                   Prender cámara
                 </button>
               ) : (

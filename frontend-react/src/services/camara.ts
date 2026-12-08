@@ -125,6 +125,34 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
   return { stream, transmitiendo, nombre };
 }
 
+/**
+ * Panel: ¿hay alguien transmitiendo en esta subasta y quién? Solo escucha
+ * cam:on/off del socket de la sala (no pide el video). null = todavía no
+ * se sabe (usar el cameraOn del estado de la sala).
+ */
+export function useCamaraEnSala(socket: Socket | null, auctionId: string | undefined) {
+  const [info, setInfo] = useState<{ prendida: boolean; nombre: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!socket || !auctionId) return;
+    const onOn = (c: ConfigCamara) => {
+      if (c.auctionId === auctionId) setInfo({ prendida: true, nombre: c.nombre ?? null });
+    };
+    const onOff = (c: { auctionId: string }) => {
+      if (c.auctionId === auctionId) setInfo({ prendida: false, nombre: null });
+    };
+    socket.on('cam:on', onOn);
+    socket.on('cam:off', onOff);
+    return () => {
+      socket.off('cam:on', onOn);
+      socket.off('cam:off', onOff);
+      setInfo(null);
+    };
+  }, [socket, auctionId]);
+
+  return info;
+}
+
 export type EstadoEmisor = 'apagada' | 'pidiendo' | 'conectando' | 'en-vivo' | 'error';
 
 /**
