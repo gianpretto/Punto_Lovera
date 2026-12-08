@@ -21,6 +21,16 @@ export default function CamaraVivo({ stream, placeholder, vistaPrevia = false }:
   // El navegador bloqueó el sonido al arrancar: botón grande para activarlo
   const [bloqueado, setBloqueado] = useState(false);
   const [volumen, setVolumen] = useState(1);
+  // Los controles de sonido aparecen al mover el mouse o tocar la cámara y
+  // se esconden solos a los 2,5 s
+  const [controles, setControles] = useState(false);
+  const ocultar = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mostrarControles = () => {
+    setControles(true);
+    clearTimeout(ocultar.current);
+    ocultar.current = setTimeout(() => setControles(false), 2500);
+  };
+  useEffect(() => () => clearTimeout(ocultar.current), []);
   // Lo que eligió el usuario se respeta cuando el video se reconecta
   const silenciadoRef = useRef(silenciado);
   useEffect(() => {
@@ -65,7 +75,12 @@ export default function CamaraVivo({ stream, placeholder, vistaPrevia = false }:
   const sinSonido = silenciado || volumen === 0;
 
   return (
-    <div className={styles.camara}>
+    <div
+      className={`${styles.camara} ${controles ? styles.conControles : ''}`}
+      onPointerMove={mostrarControles}
+      onPointerDown={mostrarControles}
+      onPointerLeave={() => setControles(false)}
+    >
       <video ref={video} className={styles.video} playsInline autoPlay muted={silenciado} hidden={!stream} />
       {!stream && placeholder}
       {stream && !vistaPrevia && (

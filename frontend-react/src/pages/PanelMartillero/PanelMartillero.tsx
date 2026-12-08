@@ -547,7 +547,10 @@ export default function PanelMartillero() {
             {auction ? `${auction.title} · ${auction.location}` : 'Cargando...'}
           </p>
         </div>
-        <Link to={`/subastas/${id}/activa`} className={styles.btnGris}>Ver la sala</Link>
+        {/* En otra pestaña: el panel (y la cámara) siguen abiertos */}
+        <Link to={`/subastas/${id}/activa`} target="_blank" rel="noopener noreferrer" className={styles.btnGris}>
+          Ver la sala
+        </Link>
       </div>
 
       {error && <div className={styles.alertDanger}>{error}</div>}

@@ -522,6 +522,44 @@ $una-columna: 900px;
   min-width: 0;
 }
 
+// Escritorio (y pantalla completa): todo centrado en una fila
+//   [ mínima · incremento ] [ PRECIO ACTUAL ]  [ − $ monto + ] [ OFERTAR ]
+@media (min-width: 1201px) {
+  .ofertar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px 32px;
+  }
+
+  .ofertarInfo {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  // .ofertar delante: la regla base de .precios está más abajo en el archivo
+  .ofertar .precios {
+    margin-top: 0;
+    align-items: center;
+    gap: 8px 20px;
+
+    // El precio actual va al lado de los botones
+    div:first-child {
+      order: 2;
+    }
+  }
+
+  .ofertar > .aviso {
+    flex-basis: 100%;
+  }
+}
+
+// Sin "Vas ganando" / "Te superaron" la cabecera queda vacía: no ocupa lugar
+.ofertarCabecera:empty {
+  display: none;
+}
+
 .ofertarAccion {
   min-width: 0;
 }

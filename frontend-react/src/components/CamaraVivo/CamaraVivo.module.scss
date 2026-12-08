@@ -45,6 +45,16 @@
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+// Visibles al mover el mouse / tocar, o mientras se usan con el teclado
+.conControles .volumen,
+.volumen:focus-within {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .parlante {

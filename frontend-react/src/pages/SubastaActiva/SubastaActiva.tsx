@@ -772,7 +772,8 @@ export default function SubastaActiva() {
             >
               <div className={styles.ofertarInfo}>
                 <div className={styles.ofertarCabecera}>
-                  <h2 id="titulo-ofertar" className={styles.ofertarTitulo}>
+                  {/* El título del lote ya está en la descripción: acá solo para lectores de pantalla */}
+                  <h2 id="titulo-ofertar" className={styles.oculto}>
                     {lot ? `Lote ${textoNumeroLote(lot.number, lot.bis)} · ${lot.title}` : "Lote en remate"}
                   </h2>
                   {vaGanando && (
