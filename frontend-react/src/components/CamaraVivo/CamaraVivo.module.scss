@@ -32,3 +32,36 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+// Silenciar + volumen, arriba a la derecha (abajo va el rótulo de los martilleros)
+.volumen {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.parlante {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.barra {
+  width: 80px;
+  accent-color: #fff;
+  cursor: pointer;
+}
