@@ -467,12 +467,12 @@ $una-columna: 900px;
 }
 
 .seVendeLote {
-  font-size: 18px;
+  font-size: 24px;
   font-weight: 700;
   color: t.$gris-texto;
 
   @include t.mobile {
-    font-size: 13px;
+    font-size: 16px;
   }
 }
 
@@ -1110,8 +1110,8 @@ $una-columna: 900px;
 
   // "LOTE 2" más grande (pedido del cliente)
   span:first-child {
-    font-size: 20px;
-    line-height: 24px;
+    font-size: 28px;
+    line-height: 32px;
   }
 }
 

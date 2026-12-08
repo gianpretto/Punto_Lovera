@@ -668,10 +668,6 @@ export default function SubastaActiva() {
               <>
                 <p className={styles.loteEtiquetas}>
                   <span>Lote {textoNumeroLote(lot.number, lot.bis)}</span>
-                  {/* La base solo la ve el martillero/admin; el público, "sin base" */}
-                  <span>
-                    {lot.startingPrice != null ? `Base ${pesos(lot.startingPrice)}` : "Sin base"}
-                  </span>
                 </p>
                 <h2 id="titulo-lote" className={styles.loteTitulo}>
                   {lot.title}
