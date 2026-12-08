@@ -496,5 +496,10 @@ decisiones): `docs/pendientes-produccion.md`. Mantenerlo al día.
    pendientes en "Rediseño de Figma").
 4. Decidir contenido real para `/como-participar` y `/faq` (hoy vacíos en
    ambos frontends).
-5. Opcional: si Gian consigue acceso de escritura al repo `rtsp-manager`,
+5. **Pedido de Gian (dic 2026, para después, no hecho):** llevar al panel
+   del martillero el chat de la sala tal cual (público, con privados y
+   moderación) y la vista de la cámara (lo que ven los espectadores) en la
+   sección de la cámara, para que el martillero no vaya y venga entre el
+   panel y la sala.
+6. Opcional: si Gian consigue acceso de escritura al repo `rtsp-manager`,
    arreglar el bug de concurrencia documentado en `backend/README.md`.
