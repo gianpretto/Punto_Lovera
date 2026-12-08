@@ -801,13 +801,23 @@ export default function PanelMartillero() {
                   Prender cámara
                 </button>
               ) : (
-                <button
-                  className={styles.btnGris}
-                  onClick={() => window.confirm('¿Apagar la cámara? La sala deja de verte.') && emisor.apagar()}
-                >
-                  Apagar cámara
-                </button>
+                <div className={styles.acciones}>
+                  <button
+                    className={emisor.muteado ? styles.btnNegro : styles.btnGris}
+                    onClick={emisor.alternarMicrofono}
+                    aria-pressed={emisor.muteado}
+                  >
+                    {emisor.muteado ? 'Activar micrófono' : 'Silenciar micrófono'}
+                  </button>
+                  <button
+                    className={styles.btnGris}
+                    onClick={() => window.confirm('¿Apagar la cámara? La sala deja de verte.') && emisor.apagar()}
+                  >
+                    Apagar cámara
+                  </button>
+                </div>
               )}
+              {emisor.muteado && <p className={styles.senalNo}>Micrófono silenciado: la sala te ve pero no te escucha.</p>}
               <p className={styles.nota}>
                 Usa la cámara y el micrófono de este dispositivo. Dejá esta pestaña abierta mientras transmitís. Si
                 la subasta está próxima, se abre sola al prender la cámara (desde 2 h antes del horario).

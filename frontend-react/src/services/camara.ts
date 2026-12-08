@@ -165,6 +165,8 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
   const [error, setError] = useState('');
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [espectadores, setEspectadores] = useState(0);
+  /** Micrófono silenciado (la sala sigue viendo el video, sin sonido) */
+  const [muteado, setMuteado] = useState(false);
   const socketRef = useRef<Socket | null>(null);
   const conexiones = useRef(new Map<string, RTCPeerConnection>());
 
@@ -179,6 +181,7 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
     conexiones.current.forEach((c) => c.close());
     conexiones.current.clear();
     setEspectadores(0);
+    setMuteado(false);
     setLocal((s) => {
       s?.getTracks().forEach((t) => t.stop());
       return null;
@@ -287,5 +290,12 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
   // Al salir del panel se corta la transmisión
   useEffect(() => apagar, [apagar]);
 
-  return { estado, error, local, espectadores, prender, apagar };
+  /** Silencia o activa el micrófono sin cortar la transmisión. */
+  const alternarMicrofono = useCallback(() => {
+    const ahora = !muteado;
+    local?.getAudioTracks().forEach((t) => (t.enabled = !ahora));
+    setMuteado(ahora);
+  }, [local, muteado]);
+
+  return { estado, error, local, espectadores, muteado, prender, apagar, alternarMicrofono };
 }
