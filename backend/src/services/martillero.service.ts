@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '../config/db';
-import { auctionSanctions, bids, lots, users } from '../db/schema';
+import { auctions, auctionSanctions, bids, floorBidders, lots, users } from '../db/schema';
 import { Errors } from '../utils/AppError';
 import { getCurrentLot, ORDEN_LOTES } from './auction.service';
+import { minNextBidOf, mismoEstadoDePuja } from './bid.service';
 
 /**
  * Controles del martillero en vivo (pedido del cliente, nov 2026): corregir
@@ -37,14 +38,20 @@ export async function updateLiveLot(auctionId: string, lotId: string, changes: L
     const [bid] = await db
       .select({ id: bids.id })
       .from(bids)
-      .where(and(eq(bids.lotId, lotId), eq(bids.userId, changes.leaderId), isNull(bids.voidedAt)))
+      .where(
+        and(eq(bids.lotId, lotId), eq(bids.userId, changes.leaderId), isNull(bids.floorBidderId), isNull(bids.voidedAt))
+      )
       .limit(1);
     if (!bid) throw Errors.badRequest('Ese usuario no tiene ofertas válidas en este lote');
   }
 
   const set: Partial<typeof lots.$inferInsert> = { updatedAt: new Date() };
   if (changes.currentPrice !== undefined) set.currentPrice = String(changes.currentPrice);
-  if (changes.leaderId !== undefined) set.leaderId = changes.leaderId;
+  if (changes.leaderId !== undefined) {
+    set.leaderId = changes.leaderId;
+    // Elegir a un usuario (o a nadie) saca al postor de sala que iba ganando
+    set.leaderFloorBidderId = null;
+  }
   if (changes.bidIncrement !== undefined) set.bidIncrement = String(changes.bidIncrement);
   if (changes.nextMinBid !== undefined) set.nextMinBid = changes.nextMinBid === null ? null : String(changes.nextMinBid);
 
@@ -74,12 +81,16 @@ export async function voidBid(auctionId: string, bidId: string, reviewerId: stri
 
     // Se recalcula si la anulada era de quien va ganando (o no queda
     // ninguna). Si era de otro, el precio y el ganador no cambian.
-    if (lot.leaderId === bid.userId || !best) {
+    const eraDelQueGana = bid.floorBidderId
+      ? lot.leaderFloorBidderId === bid.floorBidderId
+      : lot.leaderId === bid.userId;
+    if (eraDelQueGana || !best) {
       await tx
         .update(lots)
         .set({
           currentPrice: best ? best.amount : lot.startingPrice,
-          leaderId: best ? best.userId : null,
+          leaderId: best && !best.floorBidderId ? best.userId : null,
+          leaderFloorBidderId: best?.floorBidderId ?? null,
           nextMinBid: null,
           updatedAt: new Date(),
         })
@@ -161,4 +172,98 @@ export async function hasSanction(auctionId: string, userId: string, type: Sanct
       and(eq(auctionSanctions.auctionId, auctionId), eq(auctionSanctions.userId, userId), eq(auctionSanctions.type, type))
     );
   return Boolean(row);
+}
+
+// ---------- Postores de sala (pedido del cliente, dic 2026) ----------
+// El martillero carga nombres en su panel y oferta a nombre de ellos con un
+// botón (siempre la oferta mínima). Las ofertas quedan registradas con el
+// martillero como autor (bids.user_id) y el postor (bids.floor_bidder_id);
+// en el chat salen como "Pedro (sala)". Si gana un postor de sala, el lote
+// queda vendido sin compra en la plataforma.
+
+/** Al abrir el panel por primera vez, la subasta arranca con 4 postores */
+const POSTORES_INICIALES = 4;
+
+export const nombrePostorSala = (name: string) => `${name} (sala)`;
+
+export async function listFloorBidders(auctionId: string) {
+  let lista = await db
+    .select()
+    .from(floorBidders)
+    .where(eq(floorBidders.auctionId, auctionId))
+    .orderBy(asc(floorBidders.createdAt), asc(floorBidders.name));
+  if (lista.length === 0) {
+    const base = Date.now();
+    lista = await db
+      .insert(floorBidders)
+      .values(
+        Array.from({ length: POSTORES_INICIALES }, (_, i) => ({
+          auctionId,
+          name: `Postor ${i + 1}`,
+          // createdAt distinto para que queden en orden
+          createdAt: new Date(base + i),
+        }))
+      )
+      .returning();
+  }
+  return lista;
+}
+
+export async function addFloorBidder(auctionId: string, name: string) {
+  const [postor] = await db.insert(floorBidders).values({ auctionId, name }).returning();
+  return postor;
+}
+
+async function floorBidderOf(auctionId: string, postorId: string) {
+  const [postor] = await db
+    .select()
+    .from(floorBidders)
+    .where(and(eq(floorBidders.id, postorId), eq(floorBidders.auctionId, auctionId)));
+  if (!postor) throw Errors.notFound('Postor');
+  return postor;
+}
+
+export async function renameFloorBidder(auctionId: string, postorId: string, name: string) {
+  await floorBidderOf(auctionId, postorId);
+  const [postor] = await db.update(floorBidders).set({ name }).where(eq(floorBidders.id, postorId)).returning();
+  return postor;
+}
+
+/**
+ * Oferta de un postor de sala en el lote en remate: la oferta mínima del
+ * momento (precio + incremento, o la base si nadie ofertó). Mismo control
+ * de concurrencia que las pujas de los usuarios (bid.service.ts).
+ */
+export async function placeFloorBid(auctionId: string, postorId: string, martilleroId: string) {
+  const postor = await floorBidderOf(auctionId, postorId);
+  for (let intento = 0; intento < 3; intento++) {
+    const lot = await getCurrentLot(auctionId);
+    if (!lot) throw Errors.badRequest('No hay ningún lote en remate');
+    const [auction] = await db.select({ status: auctions.status }).from(auctions).where(eq(auctions.id, auctionId));
+    if (auction?.status !== 'ACTIVA') throw Errors.badRequest('La subasta no está abierta');
+    if (lot.leaderFloorBidderId === postor.id) throw Errors.badRequest(`${postor.name} ya va ganando este lote`);
+
+    const amount = minNextBidOf(lot);
+    const result = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(lots)
+        .set({
+          currentPrice: String(amount),
+          leaderId: null,
+          leaderFloorBidderId: postor.id,
+          nextMinBid: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(lots.id, lot.id), eq(lots.sold, false), ...mismoEstadoDePuja(lot)))
+        .returning();
+      if (!updated) return null; // alguien ofertó justo antes: reintentar
+      const [bid] = await tx
+        .insert(bids)
+        .values({ lotId: lot.id, userId: martilleroId, floorBidderId: postor.id, amount: String(amount) })
+        .returning();
+      return { bid, lot: updated, postor };
+    });
+    if (result) return result;
+  }
+  throw Errors.conflict('Hubo mucha actividad en este lote, probá de nuevo');
 }

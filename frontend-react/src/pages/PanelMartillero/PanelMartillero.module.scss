@@ -448,3 +448,27 @@
 .privadoStaff {
   color: t.$verde;
 }
+
+// Postores de sala: [nombre editable] [Ofertar $ mínima]
+.postoresSala {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .input {
+    padding: 8px 12px;
+  }
+}
+
+.postorGanando .input {
+  border-color: t.$verde;
+  font-weight: 700;
+}

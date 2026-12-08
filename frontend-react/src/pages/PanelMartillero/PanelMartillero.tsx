@@ -66,6 +66,15 @@ interface BidApi {
   /** Anulada por el martillero (no cuenta para el precio ni el ganador) */
   voidedAt: string | null;
   user: { firstName: string; lastName: string };
+  floorBidderId?: string | null;
+  /** Oferta de un postor de sala (la cargó el martillero a su nombre) */
+  floorBidder?: { name: string } | null;
+}
+
+/** Postor de sala: nombre que pone el martillero para ofertar a su nombre */
+interface PostorSala {
+  id: string;
+  name: string;
 }
 
 // GET /api/subastas/:id/sanciones (moderación de la sala, solo este remate)
@@ -124,6 +133,7 @@ export default function PanelMartillero() {
 
   const [auction, setAuction] = useState<AuctionApi | null>(null);
   const [bids, setBids] = useState<BidApi[]>([]);
+  const [postoresSala, setPostoresSala] = useState<PostorSala[]>([]);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [busy, setBusy] = useState(false);
@@ -297,21 +307,78 @@ export default function PanelMartillero() {
     }
   };
 
+  // ---------- Postores de sala
+
+  const cargarPostores = useCallback(async () => {
+    if (!id) return;
+    try {
+      const { postores } = await api.get<{ postores: PostorSala[] }>(`/subastas/${id}/postores-sala`);
+      setPostoresSala(postores);
+    } catch {
+      setPostoresSala([]);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (esMartillero) cargarPostores();
+  }, [esMartillero, cargarPostores]);
+
+  // Sin "busy": en pleno remate se toca seguido y no tiene que trabar el resto
+  const ofertarPostor = async (p: PostorSala) => {
+    setError('');
+    try {
+      await api.post(`/subastas/${id}/postores-sala/${p.id}/ofertar`);
+      await cargarPujas();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo ofertar');
+    }
+  };
+
+  const agregarPostor = () =>
+    accion(async () => {
+      await api.post(`/subastas/${id}/postores-sala`, { name: `Postor ${postoresSala.length + 1}` });
+      await cargarPostores();
+    });
+
+  const renombrarPostor = async (p: PostorSala, input: HTMLInputElement) => {
+    const name = input.value.trim();
+    if (name === p.name) return;
+    if (!name) {
+      input.value = p.name;
+      return;
+    }
+    try {
+      await api.patch(`/subastas/${id}/postores-sala/${p.id}`, { name });
+      setPostoresSala((lista) => lista.map((x) => (x.id === p.id ? { ...x, name } : x)));
+    } catch (err) {
+      input.value = p.name;
+      setError(err instanceof ApiError ? err.message : 'No se pudo cambiar el nombre');
+    }
+  };
+
   const cambiarEstado = (status: AuctionStatus) =>
     accion(() => api.patch(`/subastas/${id}`, { status }), `La subasta quedó ${ESTADOS[status].toLowerCase()}.`);
 
   const ponerEnRemate = (lotId: string) =>
     accion(() => api.patch(`/subastas/${id}/lote-actual`, { lotId }));
 
-  // Postores del lote (sin repetir), para elegir quién va ganando
+  // Postores del lote (sin repetir), para elegir quién va ganando. Los de
+  // sala no: esos se manejan con sus botones de "Ofertar".
   const postores = bids.reduce<{ userId: string; nombre: string }[]>((lista, b) => {
-    if (!lista.some((p) => p.userId === b.userId)) {
+    if (!b.floorBidder && !lista.some((p) => p.userId === b.userId)) {
       lista.push({ userId: b.userId, nombre: `${b.user.firstName} ${b.user.lastName}` });
     }
     return lista;
   }, []);
   const nombreDe = (userId: string | null) =>
     userId ? (postores.find((p) => p.userId === userId)?.nombre ?? 'Otro usuario') : 'Nadie';
+  const sala = (nombre: string) => `${nombre} (sala)`;
+  const postorGanando = postoresSala.find((p) => p.id === lotActual?.leaderFloorBidderId);
+  /** Quién va ganando: un usuario, un postor de sala o nadie */
+  const ganador = postorGanando ? sala(postorGanando.name) : nombreDe(lotActual?.leaderId ?? null);
+  const hayGanador = Boolean(lotActual?.leaderId || lotActual?.leaderFloorBidderId);
+  const nombreOferta = (b: BidApi) =>
+    b.floorBidder ? sala(b.floorBidder.name) : `${b.user.firstName} ${b.user.lastName}`;
   const minimaManual = Boolean(lotActual?.minNextBidManual);
   // La sala manda el precio sin base para el público: la base sale de la subasta (staff)
   const baseActual = auction?.lots.find((l) => l.id === lotActual?.id)?.startingPrice;
@@ -320,11 +387,11 @@ export default function PanelMartillero() {
   // Gana quien va ganando el lote (ya contempla anulaciones y correcciones)
   const adjudicar = () => {
     if (!lotActual) return;
-    if (!lotActual.leaderId) {
+    if (!hayGanador) {
       setError('Este lote no tiene a nadie ganando: no se puede adjudicar. Podés pasar a otro lote.');
       return;
     }
-    const quien = nombreDe(lotActual.leaderId);
+    const quien = ganador;
     if (!window.confirm(`¿Adjudicar "${lotActual.title}" a ${quien} por ${pesos(precioActual ?? 0)}?`)) return;
     accion(() => api.post(`/compras/cerrar-lote/${lotActual.id}`), `Lote adjudicado a ${quien}.`);
   };
@@ -375,7 +442,7 @@ export default function PanelMartillero() {
   };
 
   const anularPuja = (b: BidApi) => {
-    const quien = `${b.user.firstName} ${b.user.lastName}`;
+    const quien = nombreOferta(b);
     if (
       !window.confirm(
         `¿Anular la oferta de ${quien} por ${pesos(b.amount)}? El precio y quién va ganando se recalculan con la mejor oferta que quede.`
@@ -497,7 +564,7 @@ export default function PanelMartillero() {
               </p>
               <div className={styles.precios}>
                 <div>
-                  <span className={styles.label}>{lotActual.leaderId ? 'Precio actual' : 'Sin ofertas · base (interna)'}</span>
+                  <span className={styles.label}>{hayGanador ? 'Precio actual' : 'Sin ofertas · base (interna)'}</span>
                   <span className={styles.precio}>{precioActual != null ? pesos(precioActual) : '—'}</span>
                 </div>
                 <div>
@@ -506,11 +573,11 @@ export default function PanelMartillero() {
                 </div>
               </div>
               <p className={styles.nota}>
-                Va ganando: <strong>{nombreDe(lotActual.leaderId)}</strong> · Incremento {pesos(lotActual.bidIncrement)}
+                Va ganando: <strong>{ganador}</strong> · Incremento {pesos(lotActual.bidIncrement)}
               </p>
 
               <div className={styles.acciones}>
-                <button className={styles.btnNegro} onClick={adjudicar} disabled={busy || !lotActual.leaderId}>
+                <button className={styles.btnNegro} onClick={adjudicar} disabled={busy || !hayGanador}>
                   Adjudicar lote al mejor postor
                 </button>
                 <button className={styles.btnGris} onClick={loteAnterior} disabled={busy}>
@@ -581,7 +648,7 @@ export default function PanelMartillero() {
                   value={nuevoLider}
                   onChange={(e) => setNuevoLider(e.target.value)}
                 >
-                  <option value="">{nombreDe(lotActual.leaderId)}</option>
+                  <option value="">{ganador}</option>
                   {postores
                     .filter((p) => p.userId !== lotActual.leaderId)
                     .map((p) => (
@@ -589,12 +656,40 @@ export default function PanelMartillero() {
                         {p.nombre}
                       </option>
                     ))}
-                  {lotActual.leaderId && <option value="nadie">Nadie</option>}
+                  {hayGanador && <option value="nadie">Nadie</option>}
                 </select>
                 <button className={styles.btnChico} type="submit" disabled={busy || !nuevoLider}>
                   Cambiar
                 </button>
               </form>
+
+              {/* Postores de sala: ofertas que toma el martillero a nombre de
+                  ellos (en el chat: "Pedro (sala)") */}
+              <h3>Postores de sala</h3>
+              <ul className={styles.postoresSala}>
+                {postoresSala.map((p) => (
+                  <li key={p.id} className={p.id === lotActual.leaderFloorBidderId ? styles.postorGanando : ''}>
+                    <input
+                      className={styles.input}
+                      aria-label="Nombre del postor"
+                      defaultValue={p.name}
+                      maxLength={40}
+                      onBlur={(e) => renombrarPostor(p, e.target)}
+                      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                    />
+                    <button
+                      className={styles.btnNegro}
+                      onClick={() => ofertarPostor(p)}
+                      disabled={busy || status !== 'ACTIVA' || p.id === lotActual.leaderFloorBidderId}
+                    >
+                      {p.id === lotActual.leaderFloorBidderId ? 'Va ganando' : `Ofertar ${pesos(lotActual.minNextBid)}`}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button className={styles.btnGris} onClick={agregarPostor} disabled={busy}>
+                + Agregar postor
+              </button>
 
               <h3>Pujas del lote</h3>
               {bids.length === 0 ? (
@@ -607,12 +702,15 @@ export default function PanelMartillero() {
                       className={
                         b.voidedAt
                           ? styles.bidAnulada
-                          : b.userId === lotActual.leaderId && Number(b.amount) === lotActual.currentPrice
+                          : Number(b.amount) === lotActual.currentPrice &&
+                              (b.floorBidder
+                                ? b.floorBidderId === lotActual.leaderFloorBidderId
+                                : b.userId === lotActual.leaderId)
                             ? styles.bidMejor
                             : ''
                       }
                     >
-                      <span>{b.user.firstName} {b.user.lastName}</span>
+                      <span>{nombreOferta(b)}</span>
                       <strong>{pesos(b.amount)}</strong>
                       <span className={styles.hora}>{hora(b.createdAt)}</span>
                       {b.voidedAt ? (

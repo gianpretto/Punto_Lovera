@@ -147,6 +147,9 @@ export const lots = pgTable(
     // precio actual de los lotes que un usuario lidera queda retenido de
     // su saldo (ver credit.service.ts).
     leaderId: uuid('leader_id').references(() => users.id),
+    // Va ganando un postor de sala (oferta tomada por el martillero, ver
+    // floorBidders). Excluye a leaderId: uno de los dos o ninguno.
+    leaderFloorBidderId: uuid('leader_floor_bidder_id').references(() => floorBidders.id),
 
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
@@ -206,10 +209,26 @@ export const bids = pgTable('bids', {
     .notNull()
     .references(() => users.id),
   amount: decimal('amount', { precision: 12, scale: 2 }).notNull(),
+  // Oferta de un postor de sala: la cargó el martillero (userId = él) a
+  // nombre de ese postor
+  floorBidderId: uuid('floor_bidder_id').references(() => floorBidders.id),
   // Oferta anulada por el martillero (ej: alguien que oferta en joda): no
   // cuenta para el precio ni para quién va ganando, pero queda registrada
   voidedAt: timestamp('voided_at'),
   voidedById: uuid('voided_by_id'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// ---------- Postores de sala (pedido del cliente, dic 2026) ----------
+// Nombres que carga el martillero en su panel para tomar ofertas a su
+// nombre (botón "Ofertar"). En el chat salen como "Pedro (sala)".
+
+export const floorBidders = pgTable('floor_bidders', {
+  id: id(),
+  auctionId: uuid('auction_id')
+    .notNull()
+    .references(() => auctions.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
 });
 
@@ -264,6 +283,8 @@ export const chatMessages = pgTable('chat_messages', {
   isOffer: boolean('is_offer').notNull().default(false),
   // En los mensajes de oferta: qué puja es (para tacharla si el martillero la anula)
   bidId: uuid('bid_id'),
+  // Oferta de un postor de sala: su nombre (el chat muestra "Pedro (sala)")
+  floorBidderName: text('floor_bidder_name'),
   // Mensaje privado entre un usuario y el martillero: lo ven solo ese
   // usuario (privateUserId) y el martillero/admins. Si lo escribe el
   // usuario, userId = privateUserId; si contesta el martillero, userId es él.
@@ -361,6 +382,7 @@ export const lotImagesRelations = relations(lotImages, ({ one }) => ({
 export const bidsRelations = relations(bids, ({ one }) => ({
   lot: one(lots, { fields: [bids.lotId], references: [lots.id] }),
   user: one(users, { fields: [bids.userId], references: [users.id] }),
+  floorBidder: one(floorBidders, { fields: [bids.floorBidderId], references: [floorBidders.id] }),
 }));
 
 export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({

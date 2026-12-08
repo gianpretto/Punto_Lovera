@@ -23,6 +23,8 @@ export interface RoomLot {
   minNextBidManual?: boolean;
   /** Usuario que va ganando el lote (null = sin pujas) */
   leaderId: string | null;
+  /** Va ganando un postor de sala (oferta tomada por el martillero) */
+  leaderFloorBidderId?: string | null;
   images: string[];
 }
 
@@ -193,12 +195,20 @@ export function useAuctionRoom(
     socket.on('chat:history', (history: ServerMessage[]) => setMessages(recortar(history.map(toChat))));
     socket.on('chat:message', (m: ServerMessage) => setMessages((prev) => recortar([...prev, toChat(m)])));
 
-    socket.on('bid:new', (b: { lotId: string; currentPrice: number; minNextBid: number; leaderId: string }) => {
+    socket.on(
+      'bid:new',
+      (b: { lotId: string; currentPrice: number; minNextBid: number; leaderId: string | null; leaderFloorBidderId?: string | null }) => {
       setState((prev) =>
         prev?.lot && prev.lot.id === b.lotId
           ? {
               ...prev,
-              lot: { ...prev.lot, currentPrice: b.currentPrice, minNextBid: b.minNextBid, leaderId: b.leaderId },
+              lot: {
+                ...prev.lot,
+                currentPrice: b.currentPrice,
+                minNextBid: b.minNextBid,
+                leaderId: b.leaderId,
+                leaderFloorBidderId: b.leaderFloorBidderId ?? null,
+              },
             }
           : prev
       );

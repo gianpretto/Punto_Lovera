@@ -51,6 +51,10 @@ router.patch('/:id/lotes/:lotId/vivo', ...staff, martilleroController.updateLive
 router.post('/:id/pujas/:bidId/anular', ...staff, martilleroController.voidBid);
 router.post('/:id/siguiente-lote', ...staff, martilleroController.nextLot);
 router.post('/:id/lote-anterior', ...staff, martilleroController.previousLot);
+router.get('/:id/postores-sala', ...staff, martilleroController.listFloorBidders);
+router.post('/:id/postores-sala', ...staff, martilleroController.addFloorBidder);
+router.patch('/:id/postores-sala/:postorId', ...staff, martilleroController.renameFloorBidder);
+router.post('/:id/postores-sala/:postorId/ofertar', ...staff, martilleroController.floorBid);
 router.get('/:id/privados', ...staff, martilleroController.listPrivate);
 router.post('/:id/privados', ...staff, martilleroController.replyPrivate);
 router.get('/:id/sanciones', ...staff, martilleroController.listSanctions);

@@ -137,6 +137,21 @@ Sala (`SubastaActiva`): grilla descripción | fotos del lote
 cámara + chat, barra de oferta abajo; pantalla completa = toda la sala.
 Celular: cámara → fotos → ofertar → chat → descripción.
 
+## Postores de sala (pedido del cliente, dic 2026)
+
+En el panel del martillero ("Postores de sala"): nombres editables (arranca
+con 4, "+ Agregar postor") y un botón "Ofertar" por cada uno que hace la
+oferta mínima del momento a su nombre. Para mantener viva la puja. En el
+chat salen **siempre marcados** como "Pedro (sala)" (acordado con Gian:
+sin la marca serían postores falsos que se hacen pasar por compradores; no
+sacarla). Tabla `floor_bidders` (migración 0014), `bids.floor_bidder_id`
+(user_id = el martillero que la cargó), `lots.leader_floor_bidder_id`
+(excluye a `leader_id`), `chat_messages.floor_bidder_name`. Si gana un
+postor de sala, el lote queda vendido sin compra (`closeLotAndCreatePurchase`
+devuelve null; `lot:sold` con "Pedro (sala)"). Anular su oferta recalcula
+igual que una puja normal. Endpoints: `GET/POST /subastas/:id/postores-sala`,
+`PATCH .../:postorId`, `POST .../:postorId/ofertar`.
+
 ## Administración, reintegros y seguridad (oct 2026)
 
 - **Admin de subastas** (MARTILLERO/ADMIN): `/admin/subastas` (lista),

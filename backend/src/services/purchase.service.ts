@@ -17,6 +17,13 @@ export async function closeLotAndCreatePurchase(lotId: string) {
   if (!lot) throw Errors.notFound('Lote');
   if (lot.sold) throw Errors.badRequest('Este lote ya fue cerrado');
 
+  // Va ganando un postor de sala: el lote queda vendido en sala, sin compra
+  // en la plataforma ni crédito que descontar
+  if (lot.leaderFloorBidderId) {
+    await db.update(lots).set({ sold: true, updatedAt: new Date() }).where(eq(lots.id, lotId));
+    return null;
+  }
+
   // Gana quien va ganando el lote al precio actual (leader_id/current_price):
   // ya contemplan las ofertas que el martillero anuló o corrigió en vivo.
   const winningBid = lot.leaderId ? { userId: lot.leaderId, amount: lot.currentPrice } : null;

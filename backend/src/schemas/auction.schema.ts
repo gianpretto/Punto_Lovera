@@ -77,6 +77,11 @@ export const liveLotSchema = z
   })
   .refine((d) => Object.values(d).some((v) => v !== undefined), 'No hay nada para cambiar');
 
+// Postor de sala: el nombre que pone el martillero ("Pedro")
+export const floorBidderSchema = z.object({
+  name: z.string().trim().min(1, 'Poné un nombre').max(40, 'Máximo 40 caracteres'),
+});
+
 export const sanctionSchema = z.object({
   userId: z.string().uuid(),
   type: z.enum(['SILENCIADO', 'EXPULSADO']),

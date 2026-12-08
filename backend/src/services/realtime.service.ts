@@ -1,11 +1,11 @@
 import { and, asc, eq, gte, isNotNull, isNull, or } from 'drizzle-orm';
 import { db } from '../config/db';
-import { auctions, chatMessages, lots, users } from '../db/schema';
+import { auctions, chatMessages, floorBidders, lots, users } from '../db/schema';
 import { Errors } from '../utils/AppError';
 import * as auctionService from './auction.service';
 import * as bidService from './bid.service';
 import * as purchaseService from './purchase.service';
-import { hasSanction, type SanctionType } from './martillero.service';
+import { hasSanction, nombrePostorSala, placeFloorBid, type SanctionType } from './martillero.service';
 import { minNextBidOf } from './bid.service';
 import { getIo } from '../sockets/io';
 import { env } from '../config/env';
@@ -44,6 +44,7 @@ export async function placeBidAndBroadcast(lotId: string, userId: string, amount
       currentPrice: Number(result.lot.currentPrice),
       minNextBid: minNextBidOf(result.lot),
       leaderId: result.lot.leaderId,
+      leaderFloorBidderId: null,
       bid: { ...result.bid, amount: Number(result.bid.amount) },
     });
     io.to(room).emit('chat:message', {
@@ -62,6 +63,41 @@ export async function placeBidAndBroadcast(lotId: string, userId: string, amount
   return result;
 }
 
+/**
+ * El martillero oferta a nombre de un postor de sala (panel): misma salida
+ * que una puja normal (bid:new + mensaje "Pedro (sala) ofreció $X").
+ */
+export async function placeFloorBidAndBroadcast(auctionId: string, postorId: string, martilleroId: string) {
+  const result = await placeFloorBid(auctionId, postorId, martilleroId);
+  const [chatMessage] = await db
+    .insert(chatMessages)
+    .values({
+      auctionId,
+      userId: martilleroId,
+      text: `ofreció $${Number(result.bid.amount).toLocaleString('es-AR')}`,
+      isOffer: true,
+      bidId: result.bid.id,
+      floorBidderName: result.postor.name,
+    })
+    .returning();
+
+  const io = getIo();
+  const room = `auction:${auctionId}`;
+  io?.to(room).emit('bid:new', {
+    lotId: result.lot.id,
+    currentPrice: Number(result.lot.currentPrice),
+    minNextBid: minNextBidOf(result.lot),
+    leaderId: null,
+    leaderFloorBidderId: result.postor.id,
+    bid: { id: result.bid.id, lotId: result.lot.id, amount: Number(result.bid.amount), createdAt: result.bid.createdAt },
+  });
+  io?.to(room).emit(
+    'chat:message',
+    chatPayload({ ...chatMessage, user: { firstName: '', lastName: '', role: 'USER' } })
+  );
+  return result;
+}
+
 // ---------- Chat (público y privado con el martillero) ----------
 
 const ES_STAFF = (role: string) => role === 'MARTILLERO' || role === 'ADMIN';
@@ -75,16 +111,18 @@ type FilaChat = typeof chatMessages.$inferSelect & {
 };
 
 function chatPayload(m: FilaChat) {
+  // Oferta de un postor de sala: "Pedro (sala)", sin el martillero que la cargó
+  const sala = m.floorBidderName != null;
   return {
     id: m.id,
-    userId: m.userId,
-    user: `${m.user.firstName} ${m.user.lastName}`,
+    userId: sala ? null : m.userId,
+    user: sala ? nombrePostorSala(m.floorBidderName!) : `${m.user.firstName} ${m.user.lastName}`,
     text: m.text,
     time: m.createdAt,
     isOffer: m.isOffer,
     bidId: m.bidId,
     // Martillero/admin: el chat lo destaca
-    staff: ES_STAFF(m.user.role),
+    staff: sala ? false : ES_STAFF(m.user.role),
     // Privado entre ese usuario y el martillero (null = público)
     privateUserId: m.privateUserId,
   };
@@ -210,12 +248,14 @@ function lotPayload(lot: CurrentLot, staff: boolean) {
     title: lot.title,
     description: lot.description,
     ...(staff ? { startingPrice: Number(lot.startingPrice) } : {}),
-    currentPrice: lot.leaderId || staff ? Number(lot.currentPrice) : null,
+    currentPrice: lot.leaderId || lot.leaderFloorBidderId || staff ? Number(lot.currentPrice) : null,
     bidIncrement,
     minNextBid: minNextBidOf(lot),
     // La mínima la fijó el martillero a mano (no es precio + incremento)
     minNextBidManual: lot.nextMinBid != null,
     leaderId: lot.leaderId,
+    // Va ganando un postor de sala (el panel muestra su nombre)
+    leaderFloorBidderId: lot.leaderFloorBidderId,
     images: lot.images.map((i) => i.url),
   };
 }
@@ -276,15 +316,22 @@ export async function closeLotAndBroadcast(lotId: string) {
   const lot = await db.query.lots.findFirst({ where: (l, { eq }) => eq(l.id, lotId) });
   if (!lot) return purchase;
 
-  const [winner] = await db
-    .select({ firstName: users.firstName, lastName: users.lastName })
-    .from(users)
-    .where(eq(users.id, purchase.userId));
+  let winner = 'Usuario';
+  if (purchase) {
+    const [u] = await db
+      .select({ firstName: users.firstName, lastName: users.lastName })
+      .from(users)
+      .where(eq(users.id, purchase.userId));
+    if (u) winner = `${u.firstName} ${u.lastName}`;
+  } else if (lot.leaderFloorBidderId) {
+    const [postor] = await db.select().from(floorBidders).where(eq(floorBidders.id, lot.leaderFloorBidderId));
+    if (postor) winner = nombrePostorSala(postor.name);
+  }
 
   getIo()?.to(`auction:${lot.auctionId}`).emit('lot:sold', {
     lotId,
-    amount: Number(purchase.totalAmount),
-    winner: winner ? `${winner.firstName} ${winner.lastName}` : 'Usuario',
+    amount: Number(lot.currentPrice),
+    winner,
   });
 
   await auctionService.setCurrentLot(lot.auctionId, null);

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import { db } from '../config/db';
 import { auctionSanctions, bids, lots, users } from '../db/schema';
 import { Errors } from '../utils/AppError';
@@ -20,10 +20,29 @@ export function minNextBidOf(lot: {
   bidIncrement: string;
   nextMinBid: string | null;
   leaderId: string | null;
+  /** Va ganando un postor de sala (oferta tomada por el martillero) */
+  leaderFloorBidderId?: string | null;
 }) {
   if (lot.nextMinBid != null) return Number(lot.nextMinBid);
-  if (!lot.leaderId) return Number(lot.currentPrice);
+  if (!lot.leaderId && !lot.leaderFloorBidderId) return Number(lot.currentPrice);
   return Number(lot.currentPrice) + Number(lot.bidIncrement);
+}
+
+/**
+ * Condición del UPDATE optimista: el lote sigue como cuando se leyó (mismo
+ * precio y mismo ganador). Con solo el precio, dos primeras ofertas por la
+ * base al mismo tiempo pasaban las dos (el precio no cambia).
+ */
+export function mismoEstadoDePuja(lot: {
+  currentPrice: string;
+  leaderId: string | null;
+  leaderFloorBidderId: string | null;
+}): SQL[] {
+  return [
+    eq(lots.currentPrice, lot.currentPrice),
+    lot.leaderId ? eq(lots.leaderId, lot.leaderId) : isNull(lots.leaderId),
+    lot.leaderFloorBidderId ? eq(lots.leaderFloorBidderId, lot.leaderFloorBidderId) : isNull(lots.leaderFloorBidderId),
+  ];
 }
 
 /**
@@ -134,8 +153,14 @@ export async function placeBid(lotId: string, userId: string, amount: number) {
 
       const updatedRows = await tx
         .update(lots)
-        .set({ currentPrice: String(amount), leaderId: userId, nextMinBid: null, updatedAt: new Date() })
-        .where(and(eq(lots.id, lotId), eq(lots.currentPrice, lot.currentPrice)))
+        .set({
+          currentPrice: String(amount),
+          leaderId: userId,
+          leaderFloorBidderId: null,
+          nextMinBid: null,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(lots.id, lotId), ...mismoEstadoDePuja(lot)))
         .returning();
 
       if (updatedRows.length === 0) {
@@ -159,7 +184,10 @@ export async function listBidsForLot(lotId: string) {
   return db.query.bids.findMany({
     where: eq(bids.lotId, lotId),
     orderBy: (b, { desc }) => desc(b.createdAt),
-    with: { user: { columns: { firstName: true, lastName: true } } },
+    with: {
+      user: { columns: { firstName: true, lastName: true } },
+      floorBidder: { columns: { name: true } },
+    },
     limit: 50,
   });
 }

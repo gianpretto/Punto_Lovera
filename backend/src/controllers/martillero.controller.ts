@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../utils/asyncHandler';
 import { Errors } from '../utils/AppError';
-import { liveLotSchema, sanctionSchema } from '../schemas/auction.schema';
+import { floorBidderSchema, liveLotSchema, sanctionSchema } from '../schemas/auction.schema';
 import * as martilleroService from '../services/martillero.service';
 import {
   broadcastBidVoided,
@@ -10,6 +10,7 @@ import {
   getPrivateMessages,
   sendChatMessage,
   notifySanction,
+  placeFloorBidAndBroadcast,
   setCurrentLotAndBroadcast,
 } from '../services/realtime.service';
 
@@ -29,6 +30,37 @@ export const updateLiveLot = asyncHandler(async (req: Request, res: Response) =>
   const changes = liveLotSchema.parse(req.body);
   await martilleroService.updateLiveLot(auctionId, lotId, changes);
   res.json(await broadcastRoomState(auctionId));
+});
+
+// ---------- Postores de sala ----------
+
+// GET /subastas/:id/postores-sala (la primera vez crea 4)
+export const listFloorBidders = asyncHandler(async (req: Request, res: Response) => {
+  const auctionId = uuidParam(req, 'id', 'Subasta');
+  res.json({ postores: await martilleroService.listFloorBidders(auctionId) });
+});
+
+// POST /subastas/:id/postores-sala { name }
+export const addFloorBidder = asyncHandler(async (req: Request, res: Response) => {
+  const auctionId = uuidParam(req, 'id', 'Subasta');
+  const { name } = floorBidderSchema.parse(req.body);
+  res.status(201).json({ postor: await martilleroService.addFloorBidder(auctionId, name) });
+});
+
+// PATCH /subastas/:id/postores-sala/:postorId { name }
+export const renameFloorBidder = asyncHandler(async (req: Request, res: Response) => {
+  const auctionId = uuidParam(req, 'id', 'Subasta');
+  const postorId = uuidParam(req, 'postorId', 'Postor');
+  const { name } = floorBidderSchema.parse(req.body);
+  res.json({ postor: await martilleroService.renameFloorBidder(auctionId, postorId, name) });
+});
+
+// POST /subastas/:id/postores-sala/:postorId/ofertar — oferta mínima a su nombre
+export const floorBid = asyncHandler(async (req: Request, res: Response) => {
+  const auctionId = uuidParam(req, 'id', 'Subasta');
+  const postorId = uuidParam(req, 'postorId', 'Postor');
+  await placeFloorBidAndBroadcast(auctionId, postorId, req.user!.userId);
+  res.status(201).json(await broadcastRoomState(auctionId));
 });
 
 // POST /subastas/:id/pujas/:bidId/anular
