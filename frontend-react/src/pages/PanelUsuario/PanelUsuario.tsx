@@ -5,6 +5,7 @@ import Boton from '../../components/ui/Boton';
 import Etiqueta from '../../components/ui/Etiqueta';
 import { useAuth } from '../../services/AuthContext';
 import { api } from '../../services/api';
+import { useOcultarCreditos } from '../../services/config';
 import BajaCuenta from './BajaCuenta';
 import CambiarPassword from './CambiarPassword';
 import styles from './PanelUsuario.module.scss';
@@ -71,6 +72,8 @@ const formatNumber = (n: number) => n.toLocaleString('es-AR', { maximumFractionD
 export default function PanelUsuario() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
+  // Modo "Sin crédito": el usuario común no ve la sección de crédito
+  const ocultarCreditos = useOcultarCreditos();
   const [misCompras, setMisCompras] = useState<Compra[]>([]);
   const [misOfertas, setMisOfertas] = useState<Oferta[]>([]);
   const location = useLocation();
@@ -150,28 +153,30 @@ export default function PanelUsuario() {
           </Link>
         </section>
 
-        <section className={styles.contenedor} aria-labelledby="credito-titulo">
-          <div className={styles.credito}>
-            <div>
-              <h2 id="credito-titulo" className={styles.creditoTitulo}>
-                <span className={styles.creditoLinea} aria-hidden="true" />
-                Crédito disponible
-              </h2>
-              <p className={styles.creditoMonto}>$ {formatNumber(creditoDisponible)}</p>
+        {!ocultarCreditos && (
+          <section className={styles.contenedor} aria-labelledby="credito-titulo">
+            <div className={styles.credito}>
+              <div>
+                <h2 id="credito-titulo" className={styles.creditoTitulo}>
+                  <span className={styles.creditoLinea} aria-hidden="true" />
+                  Crédito disponible
+                </h2>
+                <p className={styles.creditoMonto}>$ {formatNumber(creditoDisponible)}</p>
+              </div>
+              <div className={styles.creditoAcciones}>
+                {creditoReservado > 0 && (
+                  <p className={styles.creditoReservado}>
+                    <strong>$ {formatNumber(creditoReservado)}</strong> reservados (lotes que vas ganando y reintegros en
+                    trámite)
+                  </p>
+                )}
+                <Boton to="/creditos" variante="claro" flecha>
+                  Cargar créditos
+                </Boton>
+              </div>
             </div>
-            <div className={styles.creditoAcciones}>
-              {creditoReservado > 0 && (
-                <p className={styles.creditoReservado}>
-                  <strong>$ {formatNumber(creditoReservado)}</strong> reservados (lotes que vas ganando y reintegros en
-                  trámite)
-                </p>
-              )}
-              <Boton to="/creditos" variante="claro" flecha>
-                Cargar créditos
-              </Boton>
-            </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         <section className={`${styles.contenedor} ${styles.compras}`} id="compras">
           {misOfertas.length > 0 && (

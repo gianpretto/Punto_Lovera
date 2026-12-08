@@ -8,7 +8,7 @@ import Etiqueta from '../../components/ui/Etiqueta';
 import EstadoPastilla from '../../components/ui/EstadoPastilla';
 import { useAuth } from '../../services/AuthContext';
 import { api, ApiError, openProtectedFile } from '../../services/api';
-import { useConfigCreditos } from '../../services/config';
+import { useConfigCreditos, useOcultarCreditos } from '../../services/config';
 import styles from './Creditos.module.scss';
 
 // Créditos (wireframes 620:13189 escritorio / 620:15358 celular), en la
@@ -102,10 +102,16 @@ export default function Creditos() {
   const [error, setError] = useState('');
   // Modo de créditos que eligió el admin (con crédito / sin crédito / garantía)
   const configCreditos = useConfigCreditos();
+  const ocultarCreditos = useOcultarCreditos();
 
   useEffect(() => {
     if (!loading && !user) navigate('/login');
   }, [loading, user, navigate]);
+
+  // Modo "Sin crédito": el usuario común no tiene nada que hacer acá
+  useEffect(() => {
+    if (ocultarCreditos) navigate('/perfil', { replace: true });
+  }, [ocultarCreditos, navigate]);
 
   useEffect(() => {
     api

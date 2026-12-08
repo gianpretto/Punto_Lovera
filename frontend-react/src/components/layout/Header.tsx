@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
+import { useOcultarCreditos } from '../../services/config';
 import Boton from '../ui/Boton';
 import styles from './Header.module.scss';
 
@@ -23,12 +24,13 @@ export default function Header() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const ocultarCreditos = useOcultarCreditos();
 
   // Panel de usuario (desplegable, según el diagrama de flujo)
   const userLinks = [
     { to: '/perfil', label: 'Perfil' },
     { to: '/datos', label: 'Mis datos' },
-    { to: '/creditos', label: 'Crédito disponible' },
+    ...(ocultarCreditos ? [] : [{ to: '/creditos', label: 'Crédito disponible' }]),
     { to: '/perfil#compras', label: 'Mis compras / ofertas' },
     { to: '/favoritos', label: 'Mis favoritos' },
     ...(user?.role === 'ADMIN'

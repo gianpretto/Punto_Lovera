@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { useAuth } from './AuthContext';
 
 // Configuración general que elige el admin (/admin/configuracion).
 // Modo de créditos: cómo se garantizan las ofertas.
@@ -67,4 +68,17 @@ export function cuitValido(v: string) {
   const resto = 11 - (suma % 11);
   const verificador = resto === 11 ? 0 : resto === 10 ? 9 : resto;
   return verificador === Number(v[10]);
+}
+
+/**
+ * Con el modo "Sin crédito", el usuario común no ve nada de cargar crédito
+ * (menú, perfil, /creditos). Excepciones: martillero/admin, y quien todavía
+ * tiene saldo de antes (para que pueda pedir el reintegro).
+ */
+export function useOcultarCreditos(): boolean {
+  const config = useConfigCreditos();
+  const { user } = useAuth();
+  if (config?.modo !== 'SIN_CREDITO' || !user) return false;
+  if (user.role === 'ADMIN' || user.role === 'MARTILLERO') return false;
+  return !(user.creditBalance > 0);
 }
