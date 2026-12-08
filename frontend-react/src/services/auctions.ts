@@ -156,6 +156,29 @@ export function useAuctionsPage(statuses: AuctionStatus[], page: number, pageSiz
   return { data, error };
 }
 
+/**
+ * La subasta que está en vivo ahora (o null). Para el aviso de la barra
+ * negra del header: se vuelve a preguntar cada minuto y al cambiar de página.
+ */
+export function useSubastaEnVivo(clave: string) {
+  const [enVivo, setEnVivo] = useState<AuctionApi | null>(null);
+  useEffect(() => {
+    let cancel = false;
+    const pedir = () =>
+      api
+        .get<AuctionsPage>('/subastas?status=ACTIVA&page=1&pageSize=1')
+        .then((r) => !cancel && setEnVivo(r.auctions[0] ?? null))
+        .catch(() => undefined);
+    pedir();
+    const t = setInterval(pedir, 60_000);
+    return () => {
+      cancel = true;
+      clearInterval(t);
+    };
+  }, [clave]);
+  return enVivo;
+}
+
 /** Las primeras `cantidad` subastas de esos estados (en el orden de la web). */
 export function useAuctions(statuses: AuctionStatus[], cantidad = 6) {
   const { data, error } = useAuctionsPage(statuses, 1, cantidad);

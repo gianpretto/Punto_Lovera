@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
 import { useOcultarCreditos } from '../../services/config';
+import { useSubastaEnVivo } from '../../services/auctions';
 import Boton from '../ui/Boton';
 import styles from './Header.module.scss';
 
@@ -25,6 +26,7 @@ export default function Header() {
   const userMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const ocultarCreditos = useOcultarCreditos();
+  const enVivo = useSubastaEnVivo(location.pathname);
 
   // Panel de usuario (desplegable, según el diagrama de flujo)
   const userLinks = [
@@ -70,9 +72,25 @@ export default function Header() {
       {/* Barra superior */}
       <div className={styles.barraTop}>
         <div className={styles.contenedor}>
-          <Link className={styles.aviso} to="/faq">
-            Resolvé tus dudas en nuestra sección de Preguntas Frecuentes
-          </Link>
+          {enVivo ? (
+            // Remate en vivo: punto rojo chico que late + texto como el resto
+            // de la barra (pedido del cliente, sin botón rojo que desentone)
+            <Link
+              className={`${styles.aviso} ${styles.avisoVivo}`}
+              to={currentUser ? `/subastas/${enVivo.id}/activa` : `/subastas/${enVivo.id}`}
+            >
+              <span className={styles.puntoVivo} aria-hidden="true" />
+              <span className={styles.vivoTexto}>En vivo</span>
+              <span className={styles.vivoTitulo}>{enVivo.title}</span>
+              <span className={styles.vivoEntrar}>
+                Entrar a la sala <span aria-hidden="true">→</span>
+              </span>
+            </Link>
+          ) : (
+            <Link className={styles.aviso} to="/faq">
+              Resolvé tus dudas en nuestra sección de Preguntas Frecuentes
+            </Link>
+          )}
 
           <div className={styles.sesion}>
             {currentUser ? (

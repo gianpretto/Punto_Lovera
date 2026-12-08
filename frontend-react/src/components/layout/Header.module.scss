@@ -298,3 +298,73 @@
   border: none;
   cursor: pointer;
 }
+
+// ---------- Aviso de remate en vivo (barra negra): mismo tamaño y color que
+// el resto de la barra, solo un punto rojo chico que late
+.avisoVivo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 60%;
+  color: t.$blanco;
+
+  @include t.tablet {
+    position: static;
+    display: inline-flex;
+    transform: none;
+    max-width: none;
+    min-width: 0;
+    margin-right: auto;
+  }
+}
+
+.puntoVivo {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: latidoVivo 1.6s ease-in-out infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes latidoVivo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(229, 72, 77, 0);
+  }
+}
+
+.vivoTexto {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vivoTitulo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &::before {
+    content: '·';
+    margin-right: 8px;
+    color: t.$gris-claro;
+  }
+
+  @include t.mobile {
+    display: none;
+  }
+}
+
+.vivoEntrar {
+  flex: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
