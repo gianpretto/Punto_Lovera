@@ -53,7 +53,7 @@ src/
 - **lots**: lote dentro de una subasta, con precio actual e incremento mínimo
 - **lot_images**: fotos de cada lote
 - **bids**: pujas (una por cada oferta)
-- **chat_messages**: chat de la sala en vivo (incluye mensajes automáticos "ofreció $X")
+- **chat_messages**: chat de la sala en vivo (incluye mensajes automáticos "Ofertó $X"; los anteriores dicen "ofreció $X")
 - **credit_vouchers**: comprobantes de transferencia subidos por el usuario, con estado PENDIENTE/APROBADO/RECHAZADO
 - **purchases**: se genera al cerrar un lote, con la referencia y el comprador ganador
 

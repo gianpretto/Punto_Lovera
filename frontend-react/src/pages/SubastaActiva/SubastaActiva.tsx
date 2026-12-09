@@ -1074,7 +1074,7 @@ export default function SubastaActiva() {
                       )}
                     </span>
                     <span className={styles.historialMonto}>
-                      {o.text.replace(/^ofreció\s*/, "")}
+                      {o.text.replace(/^(ofreció|ofertó)\s*/i, "")}
                     </span>
                     <span className={styles.historialHora}>{o.time}</span>
                   </li>

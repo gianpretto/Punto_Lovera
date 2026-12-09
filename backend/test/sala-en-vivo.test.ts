@@ -77,7 +77,7 @@ describe('Sala en vivo (Socket.io)', () => {
     expect(newBid.minNextBid).toBe(winningAmount + st.lot.bidIncrement);
 
     const offerMsg = await spectator.waitFor('chat:message', (m) => m.isOffer);
-    expect(offerMsg.text).toMatch(/ofreció/);
+    expect(offerMsg.text).toMatch(/^Ofertó \$/);
   });
 
   it('el chat llega al resto de la sala', async () => {

@@ -14,7 +14,7 @@ import { camaraSacarEspectador, camaraTransmitiendo } from '../sockets/camara.so
 /**
  * Camino único para registrar una puja, sea que llegue por HTTP (fallback /
  * tests) o por WebSocket (uso normal en la sala de subasta en vivo). Además
- * de guardar la puja, deja un mensaje de sistema en el chat ("Fulano ofreció
+ * de guardar la puja, deja un mensaje de sistema en el chat ("Fulano Ofertó
  * $X") y emite ambos eventos a todos los que estén mirando esa subasta.
  */
 export async function placeBidAndBroadcast(lotId: string, userId: string, amount: number) {
@@ -30,7 +30,7 @@ export async function placeBidAndBroadcast(lotId: string, userId: string, amount
     .values({
       auctionId: result.lot.auctionId,
       userId,
-      text: `ofreció $${Number(result.bid.amount).toLocaleString('es-AR')}`,
+      text: `Ofertó $${Number(result.bid.amount).toLocaleString('es-AR')}`,
       isOffer: true,
       bidId: result.bid.id,
     })
@@ -65,7 +65,7 @@ export async function placeBidAndBroadcast(lotId: string, userId: string, amount
 
 /**
  * El martillero oferta a nombre de un postor de sala (panel): misma salida
- * que una puja normal (bid:new + mensaje "Pedro (sala) ofreció $X").
+ * que una puja normal (bid:new + mensaje "Pedro (sala) Ofertó $X").
  */
 export async function placeFloorBidAndBroadcast(auctionId: string, postorId: string, martilleroId: string) {
   const result = await placeFloorBid(auctionId, postorId, martilleroId);
@@ -74,7 +74,7 @@ export async function placeFloorBidAndBroadcast(auctionId: string, postorId: str
     .values({
       auctionId,
       userId: martilleroId,
-      text: `ofreció $${Number(result.bid.amount).toLocaleString('es-AR')}`,
+      text: `Ofertó $${Number(result.bid.amount).toLocaleString('es-AR')}`,
       isOffer: true,
       bidId: result.bid.id,
       floorBidderName: result.postor.name,
