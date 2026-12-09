@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BotonFlecha from './BotonFlecha';
+import TextoFormato from '../ui/TextoFormato';
 import type { LoteCatalogo } from './lote';
 import styles from './VisorLote.module.scss';
 
@@ -146,11 +147,17 @@ export default function VisorLote({ lote, fotoInicial = 0, onCerrar }: Props) {
             <h2 id={tituloId} className={styles.titulo}>
               {lote.titulo}
             </h2>
-            {lote.resumen && <p className={styles.resumen}>{lote.resumen}</p>}
+            {lote.resumen && (
+              <p className={styles.resumen}>
+                <TextoFormato texto={lote.resumen} />
+              </p>
+            )}
             {lote.detalle.length > 0 && (
               <div className={styles.texto}>
                 {lote.detalle.map((p, i) => (
-                  <p key={i}>{p}</p>
+                  <p key={i}>
+                    <TextoFormato texto={p} />
+                  </p>
                 ))}
               </div>
             )}

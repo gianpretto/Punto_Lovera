@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, ApiError, uploadUrl } from '../../services/api';
 import panel from '../PanelMartillero/PanelMartillero.module.scss';
 import * as v from '../../services/validaciones';
@@ -191,6 +191,23 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
   const [startingPrice, setStartingPrice] = useState(lote ? String(Number(lote.startingPrice)) : '');
   const [bidIncrement, setBidIncrement] = useState(lote ? String(Number(lote.bidIncrement)) : '');
   const [busy, setBusy] = useState(false);
+  const descripcionRef = useRef<HTMLTextAreaElement>(null);
+  const descripcionId = useId();
+
+  // B / I: envuelve lo seleccionado con **...** / *...* (sin selección, deja
+  // las marcas con el cursor en el medio). Se muestra con TextoFormato.
+  const marcar = (marca: string) => {
+    const ta = descripcionRef.current;
+    if (!ta) return;
+    const { selectionStart: ini, selectionEnd: fin } = ta;
+    const nuevo = description.slice(0, ini) + marca + description.slice(ini, fin) + marca + description.slice(fin);
+    if (nuevo.length > v.LARGOS.descripcion) return;
+    setDescription(nuevo);
+    requestAnimationFrame(() => {
+      ta.focus();
+      ta.setSelectionRange(ini + marca.length, fin + marca.length);
+    });
+  };
 
   const precioBloqueado = lote ? tieneOfertas(lote) : false;
   const base = `/subastas/${auctionId}/lotes`;
@@ -315,9 +332,21 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
           <span>Título</span>
           <input className={panel.input} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={v.LARGOS.titulo} />
         </label>
-        <label className={`${styles.campo} ${styles.campoAncho}`}>
-          <span>Descripción</span>
+        <div className={`${styles.campo} ${styles.campoAncho}`}>
+          <span className={styles.descripcionCabecera}>
+            <label htmlFor={descripcionId}>Descripción</label>
+            <span className={styles.formato}>
+              <button type="button" onClick={() => marcar('**')} title="Negrita (**texto**)" aria-label="Negrita">
+                <strong>B</strong>
+              </button>
+              <button type="button" onClick={() => marcar('*')} title="Cursiva (*texto*)" aria-label="Cursiva">
+                <em>I</em>
+              </button>
+            </span>
+          </span>
           <textarea
+            id={descripcionId}
+            ref={descripcionRef}
             className={panel.input}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -325,7 +354,7 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             rows={3}
             maxLength={v.LARGOS.descripcion}
           />
-        </label>
+        </div>
         <label className={`${styles.campo} ${styles.mitad}`}>
           <span>Precio base ($) · interno</span>
           <input

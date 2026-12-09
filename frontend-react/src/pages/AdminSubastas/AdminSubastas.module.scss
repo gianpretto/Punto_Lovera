@@ -70,6 +70,34 @@
   grid-column: 1 / -1;
 }
 
+// Descripción del lote: etiqueta + botones B / I
+.campo > .descripcionCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.formato {
+  display: inline-flex;
+  gap: 4px;
+
+  button {
+    width: 32px;
+    height: 32px;
+    border: 1px solid t.$gris-oscuro;
+    background: transparent;
+    color: t.$gris-oscuro;
+    font-family: t.$font-texto;
+    font-size: 15px;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(t.$gris-oscuro, 0.06);
+    }
+  }
+}
+
 .ayuda,
 .campo > .ayuda {
   font-size: 13px;

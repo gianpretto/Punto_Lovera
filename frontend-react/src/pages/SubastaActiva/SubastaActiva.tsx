@@ -20,6 +20,7 @@ import Boton from "../../components/ui/Boton";
 import Etiqueta from "../../components/ui/Etiqueta";
 import Aviso from "../../components/ui/Aviso";
 import VisorLote from "../../components/lotes/VisorLote";
+import TextoFormato from "../../components/ui/TextoFormato";
 import {
   partirDescripcion,
   textoNumeroLote,
@@ -673,11 +674,13 @@ export default function SubastaActiva() {
                   {lot.title}
                 </h2>
                 {descripcion?.resumen && (
-                  <p className={styles.loteResumen}>{descripcion.resumen}</p>
+                  <p className={styles.loteResumen}>
+                    <TextoFormato texto={descripcion.resumen} />
+                  </p>
                 )}
                 {descripcion?.detalle.map((parrafo, i) => (
                   <p key={i} className={styles.loteDetalle}>
-                    {parrafo}
+                    <TextoFormato texto={parrafo} />
                   </p>
                 ))}
               </>
