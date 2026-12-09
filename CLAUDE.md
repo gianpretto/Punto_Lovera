@@ -152,6 +152,37 @@ devuelve null; `lot:sold` con "Pedro (sala)"). Anular su oferta recalcula
 igual que una puja normal. Endpoints: `GET/POST /subastas/:id/postores-sala`,
 `PATCH .../:postorId`, `POST .../:postorId/ofertar`.
 
+## Pedidos de Gian (dic 2026, implementados)
+
+- **Panel del martillero = lo mismo que la sala**: el chat sale a
+  `pages/SubastaActiva/ChatSala.tsx` (público, privados, responder en
+  privado, silenciar/expulsar; usa los estilos de `SubastaActiva.module.scss`)
+  y lo usan la sala y el panel (columna derecha, debajo de Subasta/Cámara).
+  "Mensajes privados" y "Sancionados" del panel siguen igual. Cámara: si
+  transmite este dispositivo se ve su cámara; si transmite otro martillero
+  (u otra pestaña), el panel lo mira como espectador (`useCamaraEspectador`
+  con el socket de la sala, sin sonido; no se mira a sí mismo para no
+  subir una copia más). "Lote en remate": "LOTE 2" (bis), título y
+  `CarruselFotos` (abre `VisorLote`). Precios, montos y "Ofertar $X" con
+  `$font-destacada` 800 (como `.precioActual` de la sala).
+- **Chat**: las ofertas dicen "Ofertó $X" (`realtime.service.ts`); los
+  mensajes viejos quedan con "ofreció".
+- **Últimos adjudicados** (sala, en lugar de "Últimas ofertas"): los últimos
+  5 lotes vendidos del remate (lote, ganador como en el chat o "Pedro (sala)",
+  monto, hora). `getAdjudicados` en `realtime.service.ts`; van en
+  `auction:state` y en cada `lot:change` (que sale justo después de
+  `lot:sold`). `lots.sold_at` (migración 0015, completa los ya vendidos).
+- **Descripción del lote con negrita/cursiva**: botones B / I en
+  Nuevo/Editar lote (envuelven la selección con `**...**` / `*...*`);
+  `components/ui/TextoFormato` arma `<strong>`/`<em>` con React (nunca HTML
+  del usuario) en la sala, `TarjetaLote` y `VisorLote`. Las marcas cuentan
+  para el largo máximo (5000, igual en back y front).
+- **Fotos al crear un lote**: botón "Elegir fotos" con el input escondido
+  adentro (como "Subir fotos") y lista de archivos elegidos. Los otros
+  `type="file"` ya estaban bien (portada y fotos de lote: el botón es el
+  label; comprobante: la zona entera es el botón a propósito; avatar: botón
+  que abre un input oculto).
+
 ## Administración, reintegros y seguridad (oct 2026)
 
 - **Admin de subastas** (MARTILLERO/ADMIN): `/admin/subastas` (lista),
@@ -496,10 +527,10 @@ decisiones): `docs/pendientes-produccion.md`. Mantenerlo al día.
    pendientes en "Rediseño de Figma").
 4. Decidir contenido real para `/como-participar` y `/faq` (hoy vacíos en
    ambos frontends).
-5. **Pedido de Gian (dic 2026, para después, no hecho):** llevar al panel
-   del martillero el chat de la sala tal cual (público, con privados y
-   moderación) y la vista de la cámara (lo que ven los espectadores) en la
-   sección de la cámara, para que el martillero no vaya y venga entre el
-   panel y la sala.
+5. Mirar en el navegador los pedidos de dic 2026 (ver "Pedidos de Gian
+   (dic 2026, implementados)"): pasan tsc, lint, build y los tests del
+   backend, pero la corrida agendada no pudo abrir los previews. Sobre todo
+   el panel del martillero (chat, cámara de otro martillero, carrusel) y la
+   lista de últimos adjudicados en el celular.
 6. Opcional: si Gian consigue acceso de escritura al repo `rtsp-manager`,
    arreglar el bug de concurrencia documentado en `backend/README.md`.
