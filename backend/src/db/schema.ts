@@ -139,6 +139,8 @@ export const lots = pgTable(
     currentPrice: decimal('current_price', { precision: 12, scale: 2 }).notNull(),
     bidIncrement: decimal('bid_increment', { precision: 12, scale: 2 }).notNull().default('1000'),
     sold: boolean('sold').notNull().default(false),
+    // Cuándo se adjudicó (lista "últimos adjudicados" de la sala)
+    soldAt: timestamp('sold_at'),
     // Próxima oferta mínima que fijó el martillero a mano (en vivo). Si está,
     // reemplaza a precio actual + incremento; se borra con la próxima oferta.
     nextMinBid: decimal('next_min_bid', { precision: 12, scale: 2 }),

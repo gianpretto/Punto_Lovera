@@ -968,6 +968,19 @@ $una-columna: 900px;
   }
 }
 
+// Últimos adjudicados: lote | ganador | monto | hora
+.adjudicadoItem {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto;
+
+  @include t.mobile {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+
+    > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
 .historialPrimero {
   color: t.$gris-oscuro;
 

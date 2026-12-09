@@ -170,4 +170,25 @@ describe('Eventos de la sala', () => {
     sala.emit('auction:join', { auctionId: 'x'.repeat(10_000) });
     expect((await app.api('GET', '/health')).status).toBe(200);
   });
+
+  it('los últimos adjudicados solo traen lote, nombre, monto y hora', async () => {
+    const espia = app.room({ token: U2 });
+    espia.emit('auction:join', { auctionId });
+    const { lot, adjudicados: antes } = await espia.waitFor('auction:state');
+    expect(antes).toEqual([]);
+    // U2 oferta y el martillero adjudica
+    const puja = await app.api('POST', `/subastas/${auctionId}/lotes/${lot.id}/pujas`, { amount: lot.minNextBid }, U2);
+    expect(puja.status).toBe(201);
+    expect((await app.api('POST', `/compras/cerrar-lote/${lot.id}`, null, A)).status).toBe(201);
+    const { adjudicados } = await espia.waitFor('lot:change', (s) => s.adjudicados?.length > 0);
+    expect(adjudicados).toHaveLength(1);
+    expect(Object.keys(adjudicados[0]).sort()).toEqual(['amount', 'bis', 'lotId', 'number', 'soldAt', 'title', 'winner']);
+    expect(adjudicados[0]).toMatchObject({ lotId: lot.id, winner: 'Postor Dos', amount: lot.minNextBid });
+    expect(buscar(adjudicados)).toEqual([]);
+
+    // Al entrar después también vienen
+    const otro = app.room({ token: U1 });
+    otro.emit('auction:join', { auctionId });
+    expect((await otro.waitFor('auction:state')).adjudicados[0].lotId).toBe(lot.id);
+  });
 });

@@ -20,7 +20,7 @@ export async function closeLotAndCreatePurchase(lotId: string) {
   // Va ganando un postor de sala: el lote queda vendido en sala, sin compra
   // en la plataforma ni crédito que descontar
   if (lot.leaderFloorBidderId) {
-    await db.update(lots).set({ sold: true, updatedAt: new Date() }).where(eq(lots.id, lotId));
+    await db.update(lots).set({ sold: true, soldAt: new Date(), updatedAt: new Date() }).where(eq(lots.id, lotId));
     return null;
   }
 
@@ -48,7 +48,7 @@ export async function closeLotAndCreatePurchase(lotId: string) {
         .where(eq(users.id, winner.id));
     }
 
-    await tx.update(lots).set({ sold: true, updatedAt: new Date() }).where(eq(lots.id, lotId));
+    await tx.update(lots).set({ sold: true, soldAt: new Date(), updatedAt: new Date() }).where(eq(lots.id, lotId));
     const [purchase] = await tx
       .insert(purchases)
       .values({

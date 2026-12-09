@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../config/db';
-import { auctions, chatMessages, floorBidders, lots, users } from '../db/schema';
+import { auctions, chatMessages, floorBidders, lots, purchases, users } from '../db/schema';
 import { Errors } from '../utils/AppError';
 import * as auctionService from './auction.service';
 import * as bidService from './bid.service';
@@ -260,10 +260,54 @@ function lotPayload(lot: CurrentLot, staff: boolean) {
   };
 }
 
+const ADJUDICADOS_MAX = 5;
+
+/**
+ * Últimos lotes adjudicados del remate (el más reciente primero), para la
+ * lista de la sala: lote, a quién (nombre como en el chat, o "Pedro (sala)"),
+ * por cuánto y cuándo. Nada más del comprador.
+ */
+export async function getAdjudicados(auctionId: string) {
+  const filas = await db
+    .select({
+      lotId: lots.id,
+      number: lots.number,
+      bis: lots.bis,
+      title: lots.title,
+      amount: lots.currentPrice,
+      soldAt: lots.soldAt,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      postorSala: floorBidders.name,
+    })
+    .from(lots)
+    .leftJoin(purchases, eq(purchases.lotId, lots.id))
+    .leftJoin(users, eq(users.id, purchases.userId))
+    .leftJoin(floorBidders, eq(floorBidders.id, lots.leaderFloorBidderId))
+    .where(and(eq(lots.auctionId, auctionId), eq(lots.sold, true)))
+    .orderBy(sql`${lots.soldAt} desc nulls last`, desc(lots.number))
+    .limit(ADJUDICADOS_MAX);
+  return filas.map((f) => ({
+    lotId: f.lotId,
+    number: f.number,
+    bis: f.bis,
+    title: f.title,
+    winner:
+      f.firstName != null
+        ? `${f.firstName} ${f.lastName}`
+        : f.postorSala != null
+          ? nombrePostorSala(f.postorSala)
+          : 'Usuario',
+    amount: Number(f.amount),
+    soldAt: f.soldAt,
+  }));
+}
+
 /**
  * Todo lo que necesita la sala al entrar (evento 'auction:state'): datos
- * de la subasta y el lote que se está rematando. lot = null cuando ya no
- * quedan lotes sin vender.
+ * de la subasta, el lote que se está rematando y los últimos adjudicados.
+ * lot = null cuando ya no quedan lotes sin vender. También va en cada
+ * 'lot:change' (por ej. justo después de 'lot:sold').
  */
 export async function getRoomState(auctionId: string, staff = false) {
   const auction = await db.query.auctions.findFirst({
@@ -287,6 +331,7 @@ export async function getRoomState(auctionId: string, staff = false) {
       martillero: auction.createdBy ? `${auction.createdBy.firstName} ${auction.createdBy.lastName}` : null,
     },
     lot: lot ? lotPayload(lot, staff) : null,
+    adjudicados: await getAdjudicados(auctionId),
   };
 }
 

@@ -28,6 +28,18 @@ export interface RoomLot {
   images: string[];
 }
 
+/** Lote ya adjudicado del remate (lista "Últimos adjudicados" de la sala) */
+export interface Adjudicado {
+  lotId: string;
+  number: number;
+  bis: boolean;
+  title: string;
+  /** Nombre como en el chat; "Pedro (sala)" si fue un postor de sala */
+  winner: string;
+  amount: number;
+  soldAt: string | null;
+}
+
 export interface RoomState {
   auction: {
     id: string;
@@ -42,6 +54,8 @@ export interface RoomState {
   };
   /** null = ya no quedan lotes sin vender */
   lot: RoomLot | null;
+  /** Últimos 5 adjudicados, el más reciente primero (llega con cada lot:change) */
+  adjudicados?: Adjudicado[];
 }
 
 export interface ChatMessage {

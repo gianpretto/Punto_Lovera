@@ -104,6 +104,9 @@ describe('Postores de sala', () => {
     expect(cierre.status).toBe(201);
     expect(cierre.data.purchase).toBeNull();
     expect((await sala.waitFor('lot:sold')).winner).toBe('Pedro (sala)');
+    // Y en los últimos adjudicados de la sala
+    const { adjudicados } = await sala.waitFor('lot:change', (s) => s.adjudicados?.length > 0);
+    expect(adjudicados[0]).toMatchObject({ lotId: lot1.id, winner: 'Pedro (sala)' });
     // El usuario no compró nada
     expect((await app.api('GET', '/compras/mias', null, U)).data.purchases).toHaveLength(0);
   });

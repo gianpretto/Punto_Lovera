@@ -274,15 +274,9 @@ export default function SubastaActiva() {
     return () => clearTimeout(t);
   }, [adjudicacion]);
 
-  // Historial de ofertas: los mensajes de oferta del chat, el más nuevo arriba
-  const ofertas = useMemo(
-    () =>
-      messages
-        .filter((m) => m.isOffer && !m.anulada)
-        .slice(-8)
-        .reverse(),
-    [messages],
-  );
+  // Últimos lotes adjudicados del remate (los manda el backend con el
+  // estado de la sala; se actualiza solo después de cada lot:sold)
+  const adjudicados = state?.adjudicados ?? [];
   const miNombre = user ? `${user.firstName} ${user.lastName}` : null;
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1047,39 +1041,49 @@ export default function SubastaActiva() {
           </aside>
         </div>
 
-        {/* ---------- Debajo: detalle del lote en remate y últimas ofertas */}
+        {/* ---------- Debajo: últimos lotes adjudicados */}
         <div className={styles.inferior}>
           <section
             className={styles.historial}
             aria-labelledby="titulo-historial"
           >
             <Etiqueta className={styles.etiquetaSeccion}>
-              Últimas ofertas
+              Últimos adjudicados
             </Etiqueta>
             <h2 id="titulo-historial" className={styles.oculto}>
-              Últimas ofertas
+              Últimos adjudicados
             </h2>
-            {ofertas.length === 0 ? (
+            {adjudicados.length === 0 ? (
               <p className={styles.vacio}>
-                Todavía no hay ofertas. ¡Podés ser el primero!
+                Todavía no se adjudicó ningún lote.
               </p>
             ) : (
               <ol className={styles.historialLista}>
-                {ofertas.map((o, i) => (
+                {adjudicados.map((a, i) => (
                   <li
-                    key={o.id ?? `o-${i}`}
-                    className={`${styles.historialItem} ${i === 0 ? styles.historialPrimero : ""}`}
+                    key={a.lotId}
+                    className={`${styles.historialItem} ${styles.adjudicadoItem} ${i === 0 ? styles.historialPrimero : ""}`}
                   >
                     <span className={styles.historialQuien}>
-                      {o.user}
-                      {miNombre === o.user && (
+                      Lote {textoNumeroLote(a.number, a.bis)} · {a.title}
+                    </span>
+                    <span className={styles.historialQuien}>
+                      {a.winner}
+                      {miNombre === a.winner && (
                         <span className={styles.vos}> (vos)</span>
                       )}
                     </span>
                     <span className={styles.historialMonto}>
-                      {o.text.replace(/^(ofreció|ofertó)\s*/i, "")}
+                      ${a.amount.toLocaleString("es-AR")}
                     </span>
-                    <span className={styles.historialHora}>{o.time}</span>
+                    <span className={styles.historialHora}>
+                      {a.soldAt
+                        ? new Date(a.soldAt).toLocaleTimeString("es-AR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : ""}
+                    </span>
                   </li>
                 ))}
               </ol>
