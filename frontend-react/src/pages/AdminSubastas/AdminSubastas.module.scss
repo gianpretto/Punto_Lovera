@@ -224,6 +224,14 @@
   flex-wrap: wrap;
 }
 
+.archivosElegidos {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: t.$gris-texto;
+  overflow-wrap: anywhere;
+}
+
 .estado {
   display: inline-block;
   padding: 4px 8px;

@@ -391,21 +391,34 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
           <span className={styles.ayuda}>Cuánto tiene que subir, como mínimo, cada oferta.</span>
         </label>
         {!lote && (
-          <label className={`${styles.campo} ${styles.campoAncho}`}>
+          <div className={`${styles.campo} ${styles.campoAncho}`}>
             <span>Fotos (opcional)</span>
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              multiple
-              onChange={(e) => setFotosNuevas(Array.from(e.target.files ?? []))}
-              disabled={busy}
-            />
-            <span className={styles.ayuda}>
-              {fotosNuevas.length > 0
-                ? `${fotosNuevas.length} ${fotosNuevas.length === 1 ? 'foto elegida' : 'fotos elegidas'}: se suben al crear el lote.`
-                : `Hasta ${MAX_FOTOS_POR_SUBIDA} por vez, 8 MB cada una. También podés agregarlas después.`}
-            </span>
-          </label>
+            {/* Solo el botón abre el selector (el input va escondido adentro) */}
+            <div className={styles.subirFotos}>
+              <label className={`${panel.btnChico} ${styles.archivo}`}>
+                {fotosNuevas.length > 0 ? 'Cambiar fotos' : 'Elegir fotos'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  multiple
+                  onChange={(e) => setFotosNuevas(Array.from(e.target.files ?? []))}
+                  disabled={busy}
+                />
+              </label>
+              <span className={styles.ayuda}>
+                {fotosNuevas.length > 0
+                  ? `${fotosNuevas.length === 1 ? 'Se sube' : 'Se suben'} al crear el lote.`
+                  : `Hasta ${MAX_FOTOS_POR_SUBIDA} por vez, 8 MB cada una. También podés agregarlas después.`}
+              </span>
+            </div>
+            {fotosNuevas.length > 0 && (
+              <ul className={styles.archivosElegidos}>
+                {fotosNuevas.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>{f.name}</li>
+                ))}
+              </ul>
+            )}
+          </div>
         )}
         <div className={styles.botonera}>
           <button type="submit" className={panel.btnNegro} disabled={busy}>
