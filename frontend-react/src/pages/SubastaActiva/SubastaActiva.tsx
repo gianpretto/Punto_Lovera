@@ -21,6 +21,7 @@ import Etiqueta from "../../components/ui/Etiqueta";
 import Aviso from "../../components/ui/Aviso";
 import VisorLote from "../../components/lotes/VisorLote";
 import TextoFormato from "../../components/ui/TextoFormato";
+import ChatSala from "./ChatSala";
 import {
   partirDescripcion,
   textoNumeroLote,
@@ -28,7 +29,7 @@ import {
 } from "../../components/lotes/lote";
 import { useAuth } from "../../services/AuthContext";
 import { api, ApiError, getToken, uploadUrl } from "../../services/api";
-import { useAuctionRoom, type ChatMessage } from "../../services/useAuctionRoom";
+import { useAuctionRoom } from "../../services/useAuctionRoom";
 import { useConfigCreditos } from "../../services/config";
 import styles from "./SubastaActiva.module.scss";
 import { registrarEvento } from '../../services/analytics';
@@ -126,11 +127,6 @@ export default function SubastaActiva() {
   // Visor de fotos del lote: en qué foto se abrió (null = cerrado)
   const [visorFoto, setVisorFoto] = useState<number | null>(null);
   const cerrarVisor = useCallback(() => setVisorFoto(null), []);
-  const [newMessage, setNewMessage] = useState("");
-  // Usuario: el próximo mensaje va solo al martillero
-  const [privado, setPrivado] = useState(false);
-  // Martillero/admin: a quién le está contestando en privado
-  const [respondiendoA, setRespondiendoA] = useState<{ userId: string; user: string } | null>(null);
   const [reenvio, setReenvio] = useState<"idle" | "enviando" | "enviado">(
     "idle",
   );
@@ -186,59 +182,7 @@ export default function SubastaActiva() {
   useEffect(() => {
     setAviso(null);
     setSuperado(false);
-    setNewMessage("");
   }, [id]);
-
-  // ---------- Moderación del chat (martillero / admin, solo este remate)
-  const [sancionados, setSancionados] = useState<Record<string, string[]>>({});
-  const cargarSanciones = useCallback(() => {
-    if (!id || !esMartillero) return;
-    api
-      .get<{ sanctions: { userId: string; type: string }[] }>(
-        `/subastas/${id}/sanciones`,
-      )
-      .then(({ sanctions }) => {
-        const porUsuario: Record<string, string[]> = {};
-        for (const s of sanctions)
-          (porUsuario[s.userId] ??= []).push(s.type);
-        setSancionados(porUsuario);
-      })
-      .catch(() => undefined);
-  }, [id, esMartillero]);
-  useEffect(() => {
-    cargarSanciones();
-  }, [cargarSanciones]);
-
-  const puedeModerar = (m: ChatMessage) =>
-    Boolean(m.id && m.userId && m.userId !== user?.id);
-
-  /** "Privado", "Privado de Juan" o "Privado para Juan" según quién lo mire */
-  const etiquetaPrivado = (m: ChatMessage) => {
-    if (!esMartillero) return "Privado con el martillero";
-    if (!m.staff) return `Privado de ${m.user}`;
-    const destino = messages.find((x) => x.userId === m.privateUserId && !x.staff);
-    return destino ? `Privado para ${destino.user}` : "Privado";
-  };
-
-  const sancionar = (m: ChatMessage, tipo: "SILENCIADO" | "EXPULSADO") => {
-    if (!id || !m.userId) return;
-    const pregunta =
-      tipo === "SILENCIADO"
-        ? `¿Silenciar a ${m.user}? No va a poder escribir en el chat de este remate.`
-        : `¿Expulsar a ${m.user}? No va a poder ofertar ni escribir en este remate.`;
-    if (!window.confirm(pregunta)) return;
-    ultimaAccion.current = "chat";
-    api
-      .post(`/subastas/${id}/sanciones`, { userId: m.userId, type: tipo })
-      .then(cargarSanciones)
-      .catch((err) =>
-        setAviso({
-          texto:
-            err instanceof ApiError ? err.message : "No se pudo aplicar la sanción.",
-          donde: "chat",
-        }),
-      );
-  };
 
   // Si alguien pujó y la oferta que estaba armando quedó por debajo del
   // mínimo, la subimos al mínimo nuevo
@@ -279,7 +223,6 @@ export default function SubastaActiva() {
   const adjudicados = state?.adjudicados ?? [];
   const miNombre = user ? `${user.firstName} ${user.lastName}` : null;
 
-  const scrollRef = useRef<HTMLDivElement>(null);
   // Toda la sala (fotos, cámara, chat y barra de oferta) va a pantalla completa
   const escenarioRef = useRef<HTMLDivElement>(null);
   const puedePantallaCompleta = typeof document !== "undefined" && document.fullscreenEnabled;
@@ -291,11 +234,6 @@ export default function SubastaActiva() {
   // Cámara del martillero: por WebRTC (casi sin demora) o, con OBS/rtsp, HLS
   const videoHls = auction?.videoMode === "obs" || auction?.videoMode === "rtsp";
   const camara = useCamaraEspectador(videoHls ? null : socket, id);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages]);
-
   const formattedBid = currentBid.toLocaleString("es-AR");
 
   const onBidInputChange = (value: string) => {
@@ -395,35 +333,6 @@ export default function SubastaActiva() {
     // La confirmación llega por el socket (bid:new + mensaje en el chat)
     placeBid(lot.id, amount);
     registrarEvento('oferta');
-  };
-
-  const sendMessage = () => {
-    ultimaAccion.current = "chat";
-    if (!newMessage.trim()) return;
-    if (!user) {
-      setAviso({
-        texto: "Como invitado podés leer el chat, pero no escribir.",
-        donde: "chat",
-      });
-      return;
-    }
-    if (silenciado || expulsado) return;
-    setAviso((a) => (a?.donde === "chat" ? null : a));
-    // El mensaje vuelve por el socket a toda la sala (incluido uno mismo);
-    // los privados, solo a ese usuario y al martillero
-    if (esMartillero && respondiendoA) {
-      emitMessage(newMessage, { paraUserId: respondiendoA.userId });
-    } else {
-      emitMessage(newMessage, { privado: !esMartillero && privado });
-    }
-    setNewMessage("");
-  };
-
-  const onChatKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      sendMessage();
-    }
   };
 
   // ---------- Datos para mostrar
@@ -900,144 +809,25 @@ export default function SubastaActiva() {
 
           {/* ---------- Chat, debajo de la cámara */}
           <aside className={styles.lateral}>
-            <section className={styles.chat} aria-labelledby="titulo-chat">
-              <h2 id="titulo-chat" className={styles.chatTitulo}>
-                Chat en vivo{" "}
-                <span className={styles.puntoVivo} aria-hidden="true" />
-              </h2>
-              <div
-                className={styles.chatMensajes}
-                ref={scrollRef}
-                aria-live="polite"
-                aria-relevant="additions"
-              >
-                {messages.length === 0 && (
-                  <p className={styles.vacio}>Todavía no hay mensajes.</p>
-                )}
-                {messages.map((msg, i) => (
-                  <p
-                    className={`${styles.mensaje} ${msg.isOffer ? styles.mensajeOferta : ""} ${!msg.id ? styles.mensajeSistema : ""} ${msg.anulada ? styles.mensajeAnulado : ""} ${msg.staff ? styles.mensajeStaff : ""} ${msg.privateUserId ? styles.mensajePrivado : ""}`}
-                    key={msg.id ?? `local-${i}`}
-                  >
-                    {msg.privateUserId && (
-                      <span className={styles.etiquetaPrivado}>
-                        {etiquetaPrivado(msg)}
-                      </span>
-                    )}
-                    <span className={styles.mensajeUsuario}>
-                      {msg.user}
-                      {msg.staff && <span className={styles.insigniaStaff}>Martillero</span>}
-                    </span>
-                    <span className={styles.mensajeTexto}>
-                      {msg.text}
-                      {msg.anulada && " (anulada)"}
-                    </span>
-                    <span className={styles.mensajeHora}>{msg.time}</span>
-                    {esMartillero && puedeModerar(msg) && !msg.staff && (
-                      <span className={styles.moderar}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRespondiendoA({ userId: msg.userId!, user: msg.user });
-                            document.getElementById("mensaje-chat")?.focus();
-                          }}
-                        >
-                          Responder en privado
-                        </button>
-                        {sancionados[msg.userId!]?.includes("EXPULSADO") ? (
-                          <span>Expulsado</span>
-                        ) : (
-                          <>
-                            {sancionados[msg.userId!]?.includes("SILENCIADO") ? (
-                              <span>Silenciado</span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => sancionar(msg, "SILENCIADO")}
-                              >
-                                Silenciar
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => sancionar(msg, "EXPULSADO")}
-                            >
-                              Expulsar
-                            </button>
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </p>
-                ))}
-              </div>
-              {aviso?.donde === "chat" && (
-                <Aviso tipo="error" className={styles.avisoChat}>
-                  {aviso.texto}
-                </Aviso>
-              )}
-              {esMartillero && respondiendoA && (
-                <p className={styles.respondiendo}>
-                  Respondiendo en privado a <strong>{respondiendoA.user}</strong>
-                  <button type="button" onClick={() => setRespondiendoA(null)} aria-label="Dejar de responder en privado">
-                    ✕
-                  </button>
-                </p>
-              )}
-              {user && !esMartillero && !silenciado && !expulsado && (
-                <label className={styles.privadoSwitch}>
-                  <input type="checkbox" checked={privado} onChange={(e) => setPrivado(e.target.checked)} />
-                  Mensaje privado al martillero
-                </label>
-              )}
-              <div className={styles.chatEntrada}>
-                <label htmlFor="mensaje-chat" className={styles.oculto}>
-                  Tu mensaje
-                </label>
-                <input
-                  id="mensaje-chat"
-                  type="text"
-                  placeholder={
-                    expulsado
-                      ? "El martillero te expulsó de este remate"
-                      : silenciado
-                        ? "El martillero te silenció en este remate"
-                        : user
-                          ? respondiendoA
-                            ? `Mensaje privado para ${respondiendoA.user}…`
-                            : privado
-                              ? "Mensaje privado al martillero…"
-                              : "Tu mensaje…"
-                          : "Solo lectura como invitado"
-                  }
-                  value={newMessage}
-                  maxLength={500}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  onKeyDown={onChatKeyDown}
-                  disabled={!user || silenciado || expulsado}
-                />
-                <button
-                  type="button"
-                  className={styles.enviar}
-                  onClick={sendMessage}
-                  disabled={!user || silenciado || expulsado}
-                  aria-label="Enviar mensaje"
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  >
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
-                </button>
-              </div>
-            </section>
+            <ChatSala
+              key={id}
+              auctionId={id!}
+              messages={messages}
+              enviar={emitMessage}
+              userId={user?.id ?? null}
+              esMartillero={esMartillero}
+              silenciado={silenciado}
+              expulsado={expulsado}
+              error={aviso?.donde === "chat" ? aviso.texto : null}
+              onError={(texto) =>
+                setAviso((a) =>
+                  texto ? { texto, donde: "chat" } : a?.donde === "chat" ? null : a,
+                )
+              }
+              onAccion={() => {
+                ultimaAccion.current = "chat";
+              }}
+            />
           </aside>
         </div>
 

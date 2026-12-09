@@ -2,15 +2,21 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import LivePlayer from '../../components/LivePlayer/LivePlayer';
 import CamaraVivo from '../../components/CamaraVivo/CamaraVivo';
-import { useCamaraEmisor, useCamaraEnSala } from '../../services/camara';
+import CarruselFotos from '../../components/lotes/CarruselFotos';
+import VisorLote from '../../components/lotes/VisorLote';
+import { partirDescripcion, textoNumeroLote, type LoteCatalogo } from '../../components/lotes/lote';
+import { useCamaraEmisor, useCamaraEnSala, useCamaraEspectador } from '../../services/camara';
 import { useAuth } from '../../services/AuthContext';
-import { api, ApiError, getToken } from '../../services/api';
+import { api, ApiError, getToken, uploadUrl } from '../../services/api';
 import { useAuctionRoom } from '../../services/useAuctionRoom';
+import ChatSala from '../SubastaActiva/ChatSala';
 import styles from './PanelMartillero.module.scss';
 
 // Panel del martillero (pantalla nueva, no existe en el diseño Angular):
 // elegir qué lote se remata, adjudicarlo, abrir/cerrar la subasta y
-// prender/apagar la cámara. Todo lo que cambia acá le llega a la sala en
+// prender/apagar la cámara. Muestra además lo mismo que la sala (lote con
+// sus fotos, la cámara como la ven los espectadores y el chat con
+// privados y moderación) para no ir y venir entre el panel y la sala. Todo lo que cambia acá le llega a la sala en
 // vivo por el socket (lot:change / lot:sold / estado de la cámara).
 
 type AuctionStatus = 'PROXIMA' | 'ACTIVA' | 'FINALIZADA' | 'CANCELADA';
@@ -126,11 +132,25 @@ export default function PanelMartillero() {
   const esMartillero = user?.role === 'MARTILLERO' || user?.role === 'ADMIN';
   const token = user ? getToken() : null;
 
-  const { state, connected, socket } = useAuctionRoom(esMartillero ? id : undefined, token);
+  // Errores del chat de la sala (mensaje rechazado, etc.)
+  const [errorChat, setErrorChat] = useState<string | null>(null);
+  const { state, connected, socket, messages, sendMessage } = useAuctionRoom(esMartillero ? id : undefined, token, {
+    onError: setErrorChat,
+  });
   // Cámara de este dispositivo directo a la sala (VIDEO_MODE=webrtc)
   const emisor = useCamaraEmisor(esMartillero ? id : undefined, token);
   const camaraEnSala = useCamaraEnSala(socket, esMartillero ? id : undefined);
+  // Lo que ve la sala cuando transmite otro martillero (u otra pestaña). Si
+  // transmite este dispositivo no hace falta: se ve su propia cámara.
+  const transmitiendoAca = emisor.estado !== 'apagada' && emisor.estado !== 'error';
+  const videoWebrtc = !state || state.auction.videoMode === 'webrtc' || !state.auction.videoMode;
+  const camaraSala = useCamaraEspectador(
+    esMartillero && videoWebrtc && !transmitiendoAca ? socket : null,
+    esMartillero ? id : undefined
+  );
   const lotActual = state?.lot ?? null;
+  // Visor de fotos del lote en remate (se cierra solo al cambiar de lote)
+  const [visor, setVisor] = useState<{ lotId: string; foto: number } | null>(null);
 
   const [auction, setAuction] = useState<AuctionApi | null>(null);
   const [bids, setBids] = useState<BidApi[]>([]);
@@ -539,6 +559,21 @@ export default function PanelMartillero() {
   const status = auction?.status;
   const camaraPrendida = state?.auction.cameraOn ?? auction?.cameraOn ?? false;
 
+  // Fotos del lote en remate, como en la sala
+  const imagenes = lotActual ? lotActual.images.map(uploadUrl) : [];
+  const loteVisor: LoteCatalogo | null =
+    lotActual && visor?.lotId === lotActual.id
+      ? {
+          id: lotActual.id,
+          numero: lotActual.number,
+          numeroTexto: textoNumeroLote(lotActual.number, lotActual.bis),
+          titulo: lotActual.title,
+          ...partirDescripcion(lotActual.description),
+          etiqueta: precioActual != null ? `PRECIO ACTUAL ${pesos(precioActual)}` : 'SIN OFERTAS',
+          imagenes,
+        }
+      : null;
+
   return (
     <div className={styles.panel}>
       <div className={styles.header}>
@@ -563,9 +598,16 @@ export default function PanelMartillero() {
           <h2>Lote en remate</h2>
           {lotActual ? (
             <>
-              <p className={styles.lotTitle}>
-                Lote {numeroLote(lotActual)} · {lotActual.title}
-              </p>
+              <p className={styles.loteNumero}>Lote {textoNumeroLote(lotActual.number, lotActual.bis)}</p>
+              <p className={styles.loteTitulo}>{lotActual.title}</p>
+              <div className={styles.fotosLote}>
+                <CarruselFotos
+                  key={lotActual.id}
+                  imagenes={imagenes}
+                  titulo={lotActual.title}
+                  onAbrir={(foto) => setVisor({ lotId: lotActual.id, foto })}
+                />
+              </div>
               <div className={styles.precios}>
                 <div>
                   <span className={styles.label}>{hayGanador ? 'Precio actual' : 'Sin ofertas · base (interna)'}</span>
@@ -577,7 +619,8 @@ export default function PanelMartillero() {
                 </div>
               </div>
               <p className={styles.nota}>
-                Va ganando: <strong>{ganador}</strong> · Incremento {pesos(lotActual.bidIncrement)}
+                Va ganando: <strong>{ganador}</strong> · Incremento{' '}
+                <span className={styles.numero}>{pesos(lotActual.bidIncrement)}</span>
               </p>
 
               <div className={styles.acciones}>
@@ -682,7 +725,7 @@ export default function PanelMartillero() {
                       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
                     />
                     <button
-                      className={styles.btnNegro}
+                      className={`${styles.btnNegro} ${styles.numero}`}
                       onClick={() => ofertarPostor(p)}
                       disabled={busy || status !== 'ACTIVA' || p.id === lotActual.leaderFloorBidderId}
                     >
@@ -715,7 +758,7 @@ export default function PanelMartillero() {
                       }
                     >
                       <span>{nombreOferta(b)}</span>
-                      <strong>{pesos(b.amount)}</strong>
+                      <strong className={styles.numero}>{pesos(b.amount)}</strong>
                       <span className={styles.hora}>{hora(b.createdAt)}</span>
                       {b.voidedAt ? (
                         <span className={styles.hora}>Anulada</span>
@@ -735,174 +778,200 @@ export default function PanelMartillero() {
           <p className={styles.conexion}>{connected ? '● Conectado a la sala' : '○ Sin conexión con la sala'}</p>
         </section>
 
-        {/* Estado de la subasta + cámara */}
-        <section className={styles.card}>
-          <h2>Subasta</h2>
-          <p>
-            Estado: <strong>{status ? ESTADOS[status] : '...'}</strong>
-          </p>
-          <div className={styles.acciones}>
-            {status !== 'ACTIVA' && (
-              <button className={styles.btnNegro} onClick={() => cambiarEstado('ACTIVA')} disabled={busy}>
-                Abrir subasta
-              </button>
-            )}
-            {status === 'ACTIVA' && (
-              <button
-                className={styles.btnGris}
-                onClick={() => window.confirm('¿Finalizar la subasta? Ya no se van a poder hacer pujas.') && cambiarEstado('FINALIZADA')}
-                disabled={busy}
-              >
-                Finalizar subasta
-              </button>
-            )}
-          </div>
-          {status !== 'ACTIVA' && <p className={styles.nota}>Solo se puede pujar con la subasta abierta.</p>}
+        {/* Estado de la subasta + cámara, y abajo el chat de la sala */}
+        <div className={styles.columna}>
+          <section className={styles.card}>
+            <h2>Subasta</h2>
+            <p>
+              Estado: <strong>{status ? ESTADOS[status] : '...'}</strong>
+            </p>
+            <div className={styles.acciones}>
+              {status !== 'ACTIVA' && (
+                <button className={styles.btnNegro} onClick={() => cambiarEstado('ACTIVA')} disabled={busy}>
+                  Abrir subasta
+                </button>
+              )}
+              {status === 'ACTIVA' && (
+                <button
+                  className={styles.btnGris}
+                  onClick={() => window.confirm('¿Finalizar la subasta? Ya no se van a poder hacer pujas.') && cambiarEstado('FINALIZADA')}
+                  disabled={busy}
+                >
+                  Finalizar subasta
+                </button>
+              )}
+            </div>
+            {status !== 'ACTIVA' && <p className={styles.nota}>Solo se puede pujar con la subasta abierta.</p>}
 
-          <h2 className={styles.mt}>Cámara</h2>
-          {!stream || stream.mode === 'webrtc' ? (
-            <>
+            <h2 className={styles.mt}>Cámara</h2>
+            {!stream || stream.mode === 'webrtc' ? (
+              <>
+                {/* Lo que ve la sala: esta cámara o la de quien esté transmitiendo
+                    (sin sonido acá, para que no se acople) */}
+                <div className={styles.preview}>
+                  <CamaraVivo
+                    stream={emisor.local ?? camaraSala.stream}
+                    vistaPrevia
+                    placeholder={<div className={styles.sinVideo}>Cámara apagada</div>}
+                  />
+                </div>
+                {!transmitiendoAca && camaraSala.transmitiendo && (
+                  <p className={styles.senalOk}>● Transmite {camaraSala.nombre ?? 'otro martillero'}</p>
+                )}
+                {emisor.estado === 'en-vivo' && (
+                  <p className={styles.senalOk}>
+                    ● Transmitiendo · {emisor.espectadores}{' '}
+                    {emisor.espectadores === 1 ? 'persona mirando' : 'personas mirando'}
+                  </p>
+                )}
+                {(emisor.estado === 'pidiendo' || emisor.estado === 'conectando') && (
+                  <p className={styles.senalNo}>○ Conectando…</p>
+                )}
+                {emisor.error && <p className={styles.senalNo}>{emisor.error}</p>}
+                {emisor.estado === 'apagada' || emisor.estado === 'error' ? (
+                  <button
+                    className={styles.btnNegro}
+                    onClick={() => {
+                      // Si ya transmite otro martillero (u otra pestaña), prender corta la suya
+                      const otraPrendida = camaraEnSala?.prendida ?? Boolean(state?.auction.cameraOn);
+                      if (
+                        otraPrendida &&
+                        !window.confirm(
+                          `${camaraEnSala?.nombre ? `${camaraEnSala.nombre} ya está` : 'Ya hay otro martillero'} transmitiendo. ` +
+                            '¿Prender tu cámara igual? Su transmisión se corta y la sala pasa a verte a vos.',
+                        )
+                      ) {
+                        return;
+                      }
+                      emisor.prender();
+                    }}
+                    disabled={!stream}
+                  >
+                    Prender cámara
+                  </button>
+                ) : (
+                  <div className={styles.acciones}>
+                    <button
+                      className={emisor.muteado ? styles.btnNegro : styles.btnGris}
+                      onClick={emisor.alternarMicrofono}
+                      aria-pressed={emisor.muteado}
+                    >
+                      {emisor.muteado ? 'Activar micrófono' : 'Silenciar micrófono'}
+                    </button>
+                    <button
+                      className={styles.btnGris}
+                      onClick={() => window.confirm('¿Apagar la cámara? La sala deja de verte.') && emisor.apagar()}
+                    >
+                      Apagar cámara
+                    </button>
+                  </div>
+                )}
+                {emisor.muteado && <p className={styles.senalNo}>Micrófono silenciado: la sala te ve pero no te escucha.</p>}
+                <p className={styles.nota}>
+                  Usa la cámara y el micrófono de este dispositivo. Dejá esta pestaña abierta mientras transmitís. Si
+                  la subasta está próxima, se abre sola al prender la cámara (desde 2 h antes del horario).
+                </p>
+              </>
+            ) : (
               <div className={styles.preview}>
-                <CamaraVivo
-                  stream={emisor.local}
-                  vistaPrevia
-                  placeholder={<div className={styles.sinVideo}>Cámara apagada</div>}
+                <LivePlayer
+                  auctionId={id}
+                  camaraPrendida={camaraPrendida}
+                  token={token}
+                  placeholder={<div className={styles.sinVideo}>Sin cámara</div>}
                 />
               </div>
-              {emisor.estado === 'en-vivo' && (
-                <p className={styles.senalOk}>
-                  ● Transmitiendo · {emisor.espectadores}{' '}
-                  {emisor.espectadores === 1 ? 'persona mirando' : 'personas mirando'}
-                </p>
-              )}
-              {(emisor.estado === 'pidiendo' || emisor.estado === 'conectando') && (
-                <p className={styles.senalNo}>○ Conectando…</p>
-              )}
-              {emisor.error && <p className={styles.senalNo}>{emisor.error}</p>}
-              {emisor.estado === 'apagada' || emisor.estado === 'error' ? (
-                <button
-                  className={styles.btnNegro}
-                  onClick={() => {
-                    // Si ya transmite otro martillero (u otra pestaña), prender corta la suya
-                    const otraPrendida = camaraEnSala?.prendida ?? Boolean(state?.auction.cameraOn);
-                    if (
-                      otraPrendida &&
-                      !window.confirm(
-                        `${camaraEnSala?.nombre ? `${camaraEnSala.nombre} ya está` : 'Ya hay otro martillero'} transmitiendo. ` +
-                          '¿Prender tu cámara igual? Su transmisión se corta y la sala pasa a verte a vos.',
-                      )
-                    ) {
-                      return;
-                    }
-                    emisor.prender();
-                  }}
-                  disabled={!stream}
-                >
+            )}
+            {stream?.mode === 'webrtc' || !stream ? null : stream.mode === 'obs' ? (
+              camaraPrendida && stream.streamKey ? (
+                <div className={styles.obsBox}>
+                  <p className={stream.receiving ? styles.senalOk : styles.senalNo}>
+                    {stream.receiving ? '● Recibiendo señal de OBS' : '○ Esperando que OBS empiece a transmitir'}
+                  </p>
+                  <label className={styles.label}>Servidor</label>
+                  <div className={styles.copiable}>
+                    <code>{stream.rtmpUrl}</code>
+                    <button className={styles.btnChico} onClick={() => copiarCampo('server', stream.rtmpUrl ?? '')}>
+                      {copiadoCampo === 'server' ? '¡Copiado!' : 'Copiar'}
+                    </button>
+                  </div>
+                  <label className={styles.label}>Clave de transmisión</label>
+                  <div className={styles.copiable}>
+                    <code>{verClave ? stream.streamKey : '••••••••••••••••••••'}</code>
+                    <button className={styles.btnChico} onClick={() => setVerClave((v) => !v)}>
+                      {verClave ? 'Ocultar' : 'Ver'}
+                    </button>
+                    <button className={styles.btnChico} onClick={() => copiarCampo('key', stream.streamKey ?? '')}>
+                      {copiadoCampo === 'key' ? '¡Copiado!' : 'Copiar'}
+                    </button>
+                  </div>
+                  <p className={styles.nota}>
+                    En OBS: <strong>Ajustes → Emisión</strong> → Servicio <strong>Personalizado</strong>, pegá el
+                    servidor y la clave, y tocá <strong>Iniciar transmisión</strong>. Si la subasta está próxima, se abre sola cuando empezás a
+                    transmitir (desde 2 h antes del horario). No compartas la clave: quien la tenga puede transmitir en
+                    esta subasta.
+                  </p>
+                  <button className={styles.btnGris} onClick={apagarCamara} disabled={busy}>
+                    Detener y anular clave
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p className={styles.nota}>
+                    Generá una clave de transmisión para esta subasta y usala en OBS desde la PC del remate.
+                  </p>
+                  <button className={styles.btnNegro} onClick={habilitarObs} disabled={busy}>
+                    Generar clave de transmisión
+                  </button>
+                </>
+              )
+            ) : camaraPrendida ? (
+              <button className={styles.btnGris} onClick={apagarCamara} disabled={busy}>
+                Apagar cámara
+              </button>
+            ) : (
+              <form className={styles.camForm} onSubmit={prenderCamara}>
+                <input
+                  className={styles.input}
+                  placeholder="Nombre de la cámara"
+                  value={camNombre}
+                  onChange={(e) => setCamNombre(e.target.value)}
+                  required
+                />
+                <input
+                  className={styles.input}
+                  placeholder="rtsp://usuario:clave@ip:554/stream"
+                  value={camUrl}
+                  onChange={(e) => setCamUrl(e.target.value)}
+                  required
+                />
+                <button className={styles.btnNegro} type="submit" disabled={busy || !camUrl.startsWith('rtsp://')}>
                   Prender cámara
                 </button>
-              ) : (
-                <div className={styles.acciones}>
-                  <button
-                    className={emisor.muteado ? styles.btnNegro : styles.btnGris}
-                    onClick={emisor.alternarMicrofono}
-                    aria-pressed={emisor.muteado}
-                  >
-                    {emisor.muteado ? 'Activar micrófono' : 'Silenciar micrófono'}
-                  </button>
-                  <button
-                    className={styles.btnGris}
-                    onClick={() => window.confirm('¿Apagar la cámara? La sala deja de verte.') && emisor.apagar()}
-                  >
-                    Apagar cámara
-                  </button>
-                </div>
-              )}
-              {emisor.muteado && <p className={styles.senalNo}>Micrófono silenciado: la sala te ve pero no te escucha.</p>}
-              <p className={styles.nota}>
-                Usa la cámara y el micrófono de este dispositivo. Dejá esta pestaña abierta mientras transmitís. Si
-                la subasta está próxima, se abre sola al prender la cámara (desde 2 h antes del horario).
-              </p>
-            </>
-          ) : (
-            <div className={styles.preview}>
-              <LivePlayer
-                auctionId={id}
-                camaraPrendida={camaraPrendida}
-                token={token}
-                placeholder={<div className={styles.sinVideo}>Sin cámara</div>}
-              />
-            </div>
-          )}
-          {stream?.mode === 'webrtc' || !stream ? null : stream.mode === 'obs' ? (
-            camaraPrendida && stream.streamKey ? (
-              <div className={styles.obsBox}>
-                <p className={stream.receiving ? styles.senalOk : styles.senalNo}>
-                  {stream.receiving ? '● Recibiendo señal de OBS' : '○ Esperando que OBS empiece a transmitir'}
-                </p>
-                <label className={styles.label}>Servidor</label>
-                <div className={styles.copiable}>
-                  <code>{stream.rtmpUrl}</code>
-                  <button className={styles.btnChico} onClick={() => copiarCampo('server', stream.rtmpUrl ?? '')}>
-                    {copiadoCampo === 'server' ? '¡Copiado!' : 'Copiar'}
-                  </button>
-                </div>
-                <label className={styles.label}>Clave de transmisión</label>
-                <div className={styles.copiable}>
-                  <code>{verClave ? stream.streamKey : '••••••••••••••••••••'}</code>
-                  <button className={styles.btnChico} onClick={() => setVerClave((v) => !v)}>
-                    {verClave ? 'Ocultar' : 'Ver'}
-                  </button>
-                  <button className={styles.btnChico} onClick={() => copiarCampo('key', stream.streamKey ?? '')}>
-                    {copiadoCampo === 'key' ? '¡Copiado!' : 'Copiar'}
-                  </button>
-                </div>
-                <p className={styles.nota}>
-                  En OBS: <strong>Ajustes → Emisión</strong> → Servicio <strong>Personalizado</strong>, pegá el
-                  servidor y la clave, y tocá <strong>Iniciar transmisión</strong>. Si la subasta está próxima, se abre sola cuando empezás a
-                  transmitir (desde 2 h antes del horario). No compartas la clave: quien la tenga puede transmitir en
-                  esta subasta.
-                </p>
-                <button className={styles.btnGris} onClick={apagarCamara} disabled={busy}>
-                  Detener y anular clave
-                </button>
-              </div>
-            ) : (
-              <>
-                <p className={styles.nota}>
-                  Generá una clave de transmisión para esta subasta y usala en OBS desde la PC del remate.
-                </p>
-                <button className={styles.btnNegro} onClick={habilitarObs} disabled={busy}>
-                  Generar clave de transmisión
-                </button>
-              </>
-            )
-          ) : camaraPrendida ? (
-            <button className={styles.btnGris} onClick={apagarCamara} disabled={busy}>
-              Apagar cámara
-            </button>
-          ) : (
-            <form className={styles.camForm} onSubmit={prenderCamara}>
-              <input
-                className={styles.input}
-                placeholder="Nombre de la cámara"
-                value={camNombre}
-                onChange={(e) => setCamNombre(e.target.value)}
-                required
-              />
-              <input
-                className={styles.input}
-                placeholder="rtsp://usuario:clave@ip:554/stream"
-                value={camUrl}
-                onChange={(e) => setCamUrl(e.target.value)}
-                required
-              />
-              <button className={styles.btnNegro} type="submit" disabled={busy || !camUrl.startsWith('rtsp://')}>
-                Prender cámara
-              </button>
-            </form>
-          )}
-        </section>
+              </form>
+            )}
+          </section>
+
+          {/* El chat de la sala, igual que en la sala (privados y moderación) */}
+          <div className={styles.chatSala}>
+            <ChatSala
+              key={id}
+              auctionId={id}
+              messages={messages}
+              enviar={sendMessage}
+              userId={user?.id ?? null}
+              esMartillero
+              error={errorChat}
+              onError={setErrorChat}
+              onSancion={cargarSanciones}
+            />
+          </div>
+        </div>
       </div>
+
+      {loteVisor && visor && (
+        <VisorLote lote={loteVisor} fotoInicial={visor.foto} onCerrar={() => setVisor(null)} />
+      )}
 
       {/* Mensajes privados de los usuarios (desde el chat de la sala) */}
       <section className={styles.card}>

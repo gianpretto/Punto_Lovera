@@ -108,9 +108,11 @@
   margin-top: 24px !important;
 }
 
-.lotTitle {
-  font-size: 16px !important;
-  font-weight: 700;
+// Columna derecha: subasta + cámara y el chat de la sala
+.columna {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .precios {
@@ -130,11 +132,56 @@
 }
 
 .precio {
-  font-family: t.$font-titulo;
+  // Misma fuente que los precios de la sala (SubastaActiva .precioActual)
+  font-family: t.$font-destacada;
   font-size: 32px;
   line-height: 36px;
-  font-weight: 400;
+  font-weight: 800;
   color: t.$verde;
+}
+
+// Montos del panel con la fuente de los precios de la sala
+.numero {
+  font-family: t.$font-destacada;
+  font-weight: 800;
+}
+
+// Lote en remate como en la sala: "LOTE 2", título y fotos
+.loteNumero {
+  margin: 0;
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 32px;
+  color: t.$verde;
+  text-transform: uppercase;
+}
+
+.loteTitulo {
+  margin: 8px 0 12px;
+  font-family: t.$font-titulo;
+  font-size: 26px;
+  line-height: 30px;
+  color: t.$gris-oscuro;
+  overflow-wrap: break-word;
+}
+
+.fotosLote {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  margin-bottom: 16px;
+  background: t.$negro;
+  overflow: hidden;
+}
+
+// Chat de la sala (el componente es de la sala: ocupa todo este recuadro)
+.chatSala {
+  position: relative;
+  flex: 1 0 480px;
+  margin-top: 20px;
+
+  @media (max-width: 900px) {
+    flex: none;
+  }
 }
 
 .bids {
