@@ -38,6 +38,13 @@ $una-columna: 900px;
 
 .contenedor {
   @include t.contenedor;
+  // La sala usa más ancho que el resto del sitio (menos margen lateral):
+  // así la foto del medio queda más grande y cerca de 16:9
+  max-width: 1760px;
+
+  @media (min-width: #{$una-columna + 1}) {
+    padding: 0 clamp(16px, 2.5vw, 40px);
+  }
 }
 
 .oculto {
@@ -276,7 +283,7 @@ $una-columna: 900px;
   grid-area: chat;
   position: relative;
   min-width: 0;
-  min-height: 300px;
+  min-height: 240px;
 
   @include una-columna {
     min-height: 0;
@@ -290,15 +297,18 @@ $una-columna: 900px;
   grid-area: fotos;
   position: relative;
   min-width: 0;
-  height: max(320px, calc(100svh - var(--fuera-del-video)));
+  // Formato de las fotos (16:9), sin pasarse del alto de la pantalla (así la
+  // barra para ofertar queda a la vista). Si la columna de la cámara + chat
+  // es más alta, se estira (align-self) en vez de dejar un hueco.
+  aspect-ratio: 16 / 9;
+  max-height: max(320px, calc(100svh - var(--fuera-del-video)));
+  align-self: stretch;
   background: t.$negro;
   box-shadow: $sombra;
   overflow: hidden;
 
   @include una-columna {
-    height: auto;
-    // Casi el formato de las fotos (16:9): menos franjas negras
-    aspect-ratio: 16 / 10;
+    max-height: none;
   }
 }
 
@@ -1378,7 +1388,7 @@ $una-columna: 900px;
   }
 
   .video {
-    height: max(260px, calc(100svh - var(--fuera-del-video)));
+    max-height: max(260px, calc(100svh - var(--fuera-del-video)));
   }
 }
 
