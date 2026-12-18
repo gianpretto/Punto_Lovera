@@ -153,6 +153,23 @@ describe('Apertura al llegar la hora', () => {
     expect((await sala.waitFor('lot:change')).auction.status).toBe('ACTIVA');
     await app.sql("UPDATE auctions SET status = 'FINALIZADA' WHERE id = $1", [recien.id]);
   });
+
+  // Sin consultar la base cada 15 s (no dejaba dormir a Neon): un timer
+  // para el horario de la próxima, recalculado al crear/editar subastas
+  it('se abre sola al llegar la hora, con el timer programado al crearla', async () => {
+    const { iniciarAperturaAutomatica, detenerAperturaAutomatica } = await import('../src/services/apertura.service');
+    iniciarAperturaAutomatica();
+    try {
+      const pronto = await crearSubasta({ published: true, startsAt: new Date(Date.now() + 1500).toISOString() });
+      const estado = async () => (await app.sql('SELECT status FROM auctions WHERE id = $1', [pronto.id]))[0].status;
+      expect(await estado()).toBe('PROXIMA');
+      await new Promise((r) => setTimeout(r, 3000));
+      expect(await estado()).toBe('ACTIVA');
+      await app.sql("UPDATE auctions SET status = 'FINALIZADA' WHERE id = $1", [pronto.id]);
+    } finally {
+      detenerAperturaAutomatica();
+    }
+  });
 });
 
 describe('Chat: privados con el martillero y martillero destacado', () => {

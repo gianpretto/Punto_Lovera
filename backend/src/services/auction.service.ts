@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import { auctions, bids, lotImages, lots } from '../db/schema';
+import { reprogramarApertura } from './apertura.service';
 import { removeUploadedFile } from '../middleware/upload.middleware';
 import { Errors } from '../utils/AppError';
 
@@ -148,6 +149,7 @@ export async function createAuction(
   data: { title: string; description: string; location: string; startsAt: Date; coverImageUrl?: string; published?: boolean }
 ) {
   const [auction] = await db.insert(auctions).values({ ...data, createdById }).returning();
+  reprogramarApertura();
   return auction;
 }
 
@@ -172,6 +174,9 @@ export async function updateAuction(
   // Si se cambió o quitó la portada, la imagen vieja (si era subida) ya no se usa
   if (data.coverImageUrl !== undefined && before.coverImageUrl !== data.coverImageUrl) {
     await removeUploadedFile(before.coverImageUrl);
+  }
+  if (data.startsAt !== undefined || data.status !== undefined || data.published !== undefined) {
+    reprogramarApertura();
   }
   return auction;
 }
@@ -202,5 +207,6 @@ export async function deleteAuction(id: string) {
     : [];
   // Los lotes, fotos, pases y chat se borran en cascada (FK onDelete: cascade)
   await db.delete(auctions).where(eq(auctions.id, id));
+  reprogramarApertura();
   await Promise.all([auction.coverImageUrl, ...images.map((i) => i.url)].map((url) => removeUploadedFile(url)));
 }
