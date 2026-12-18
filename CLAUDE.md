@@ -532,5 +532,26 @@ decisiones): `docs/pendientes-produccion.md`. Mantenerlo al día.
    backend, pero la corrida agendada no pudo abrir los previews. Sobre todo
    el panel del martillero (chat, cámara de otro martillero, carrusel) y la
    lista de últimos adjudicados en el celular.
-6. Opcional: si Gian consigue acceso de escritura al repo `rtsp-manager`,
+6. **Requerimientos de Gian (17 dic 2026, no hechos):**
+   - Ícono de ojo para mostrar la contraseña en Login y Registro.
+   - Archivar subastas: hoy no se pueden borrar con lotes vendidos.
+     Estado "archivada" (o similar) que la saque de las listas sin perder
+     los datos. "Después lo vemos".
+   - Nuevo/Editar lote: precio base, incremento y descripción **opcionales**
+     (definir qué pasa en la sala sin base / sin incremento).
+   - Sala: aviso en la cámara del espectador cuando el martillero tiene el
+     micrófono silenciado (hoy solo lo ve el martillero en su panel).
+   - Admin de lotes en el celular: con muchos lotes hay que subir hasta
+     arriba para "Agregar lote" y volver a bajar. "Guardar lote" y "Cerrar"
+     abajo de todo, "Subir fotos" arriba de esos dos.
+   - **ERROR GRAVE**: las fotos verticales no se adaptan (scroll infinito
+     hacia abajo). Revisar dónde (admin de lotes, carrusel, visor).
+   - "Falta verificar tu celular para poder ofertar": en rojo.
+   - Foto de perfil: el cliente propone sacarla y dar 10 fotos de stock.
+     Pendiente de decisión (ver opinión en el chat).
+   - **Roles**: el más alto pasa a ser "Martillero" (todo); el otro
+     ("Admin"/"Moderador") igual pero sin prender la cámara, adjudicar,
+     cambiar el lote en remate, etc. Hoy se llaman al revés (ADMIN es el
+     más alto). Definir la tabla de permisos con Gian antes de tocarlo.
+7. Opcional: si Gian consigue acceso de escritura al repo `rtsp-manager`,
    arreglar el bug de concurrencia documentado en `backend/README.md`.
