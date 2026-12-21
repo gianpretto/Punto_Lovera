@@ -19,6 +19,8 @@ import {
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
+// Roles (dic 2026): ADMIN se muestra como "Martillero" (todo) y MARTILLERO
+// como "Moderador" (administra, pero no conduce el remate). Ver conduceRemate.
 export const userRoleEnum = pgEnum('user_role', ['USER', 'MARTILLERO', 'ADMIN']);
 export const auctionStatusEnum = pgEnum('auction_status', ['PROXIMA', 'ACTIVA', 'FINALIZADA', 'CANCELADA']);
 export const voucherStatusEnum = pgEnum('voucher_status', ['PENDIENTE', 'APROBADO', 'RECHAZADO']);
@@ -104,6 +106,9 @@ export const auctions = pgTable('auctions', {
   // Publicada: la ve el público. Se crea oculta para que el admin la vaya
   // completando y la publique cuando esté lista (pedido del cliente, nov 2026).
   published: boolean('published').notNull().default(false),
+  // Archivada: fuera de todas las listas sin perder los datos (al archivar
+  // también se oculta). Null = no archivada.
+  archivedAt: timestamp('archived_at'),
 
   // cameraId del stream en rtsp-manager (Francis), cuando la subasta tiene
   // cámara en vivo activa. Null = sin video, solo chat/pujas.
@@ -135,6 +140,7 @@ export const lots = pgTable(
     bis: boolean('bis').notNull().default(false),
     title: text('title').notNull(),
     description: text('description').notNull(),
+    // 0 = sin precio base: la primera oferta mínima es el incremento
     startingPrice: decimal('starting_price', { precision: 12, scale: 2 }).notNull(),
     currentPrice: decimal('current_price', { precision: 12, scale: 2 }).notNull(),
     bidIncrement: decimal('bid_increment', { precision: 12, scale: 2 }).notNull().default('1000'),

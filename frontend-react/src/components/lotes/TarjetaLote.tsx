@@ -79,9 +79,11 @@ export default function TarjetaLote({ lote, onVerFotos, favorito = false, onFavo
         <h3 id={`lote-${lote.id}`} className={styles.titulo}>
           {lote.titulo}
         </h3>
-        <p className={styles.resumen}>
-          <TextoFormato texto={lote.resumen} />
-        </p>
+        {lote.resumen && (
+          <p className={styles.resumen}>
+            <TextoFormato texto={lote.resumen} />
+          </p>
+        )}
       </div>
 
       <button type="button" className={styles.verLote} onClick={() => onVerFotos(foto)}>

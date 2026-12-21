@@ -4,6 +4,7 @@ import { useAuth } from '../../services/AuthContext';
 import { api, ApiError } from '../../services/api';
 import Paginacion from '../../components/ui/Paginacion';
 import * as v from '../../services/validaciones';
+import { NOMBRE_ROL } from '../../services/roles';
 import panel from '../PanelMartillero/PanelMartillero.module.scss';
 import styles from './AdminUsuarios.module.scss';
 
@@ -64,7 +65,7 @@ interface Pagina {
   pages: number;
 }
 
-const ROLES: Record<Rol, string> = { USER: 'Usuario', MARTILLERO: 'Martillero', ADMIN: 'Admin' };
+const ROLES: Record<Rol, string> = NOMBRE_ROL;
 const pesos = (n: number) => `$${n.toLocaleString('es-AR')}`;
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-AR');
 const lote = (n: number, bis: boolean) => `${n}${bis ? ' bis' : ''}`;

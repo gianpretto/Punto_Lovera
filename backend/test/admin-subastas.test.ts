@@ -168,10 +168,10 @@ describe('Reglas cuando ya hay ofertas', () => {
     expect((await app.api('DELETE', `/subastas/${auctionId}/lotes/${sinOferta}`, null, A)).status).toBe(204);
   });
 
-  it('no se puede borrar una subasta con ofertas (se cancela)', async () => {
+  it('no se puede borrar una subasta con ofertas (se archiva)', async () => {
     const res = await app.api('DELETE', `/subastas/${auctionId}`, null, A);
     expect(res.status).toBe(400);
-    expect(res.data.error).toMatch(/cancelada/);
+    expect(res.data.error).toMatch(/archivarla/);
   });
 
   it('una subasta sin ofertas se borra junto con sus archivos', async () => {

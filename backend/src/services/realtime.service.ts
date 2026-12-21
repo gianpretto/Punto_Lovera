@@ -123,6 +123,8 @@ function chatPayload(m: FilaChat) {
     bidId: m.bidId,
     // Martillero/admin: el chat lo destaca
     staff: sala ? false : ES_STAFF(m.user.role),
+    // De los que destaca, cuáles son moderadores (rol MARTILLERO)
+    moderador: !sala && m.user.role === 'MARTILLERO',
     // Privado entre ese usuario y el martillero (null = público)
     privateUserId: m.privateUserId,
   };
@@ -248,7 +250,11 @@ function lotPayload(lot: CurrentLot, staff: boolean) {
     title: lot.title,
     description: lot.description,
     ...(staff ? { startingPrice: Number(lot.startingPrice) } : {}),
-    currentPrice: lot.leaderId || lot.leaderFloorBidderId || staff ? Number(lot.currentPrice) : null,
+    // Sin ofertas y sin base (0) tampoco hay precio para el staff
+    currentPrice:
+      lot.leaderId || lot.leaderFloorBidderId || (staff && Number(lot.currentPrice) > 0)
+        ? Number(lot.currentPrice)
+        : null,
     bidIncrement,
     minNextBid: minNextBidOf(lot),
     // La mínima la fijó el martillero a mano (no es precio + incremento)

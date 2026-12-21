@@ -13,7 +13,8 @@ const pesos = (n: number) => `$${n.toLocaleString('es-AR')}`;
 /**
  * Próxima oferta mínima de un lote: la que fijó el martillero a mano (si
  * fijó una); si nadie ofertó todavía, el precio base (que el público no ve:
- * "sin base"); si no, precio actual + incremento.
+ * "sin base") o, si el lote no tiene base, el incremento; si no, precio
+ * actual + incremento.
  */
 export function minNextBidOf(lot: {
   currentPrice: string;
@@ -24,7 +25,7 @@ export function minNextBidOf(lot: {
   leaderFloorBidderId?: string | null;
 }) {
   if (lot.nextMinBid != null) return Number(lot.nextMinBid);
-  if (!lot.leaderId && !lot.leaderFloorBidderId) return Number(lot.currentPrice);
+  if (!lot.leaderId && !lot.leaderFloorBidderId) return Number(lot.currentPrice) || Number(lot.bidIncrement);
   return Number(lot.currentPrice) + Number(lot.bidIncrement);
 }
 

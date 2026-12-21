@@ -33,6 +33,8 @@ export const updateAuctionSchema = createAuctionSchema.partial().extend({
   // null = quitar la portada
   coverImageUrl: coverImageUrl.nullable().optional(),
   status: z.enum(['PROXIMA', 'ACTIVA', 'FINALIZADA', 'CANCELADA']).optional(),
+  // true = sacarla de las listas (queda oculta); false = desarchivar
+  archived: z.boolean().optional(),
 });
 
 export const createLotSchema = z.object({
@@ -48,12 +50,17 @@ export const createLotSchema = z.object({
     .trim()
     .min(1, 'Indicá un título para el lote')
     .max(LARGOS.titulo, `El título puede tener como máximo ${LARGOS.titulo} caracteres`),
+  // Opcionales: descripción, precio base (0 = sin base) e incremento
   description: z
     .string()
     .trim()
-    .min(1, 'Indicá una descripción para el lote')
-    .max(LARGOS.descripcion, `La descripción puede tener como máximo ${LARGOS.descripcion} caracteres`),
-  startingPrice: monto('El precio base debe ser mayor a 0'),
+    .max(LARGOS.descripcion, `La descripción puede tener como máximo ${LARGOS.descripcion} caracteres`)
+    .optional(),
+  startingPrice: z.coerce
+    .number()
+    .min(0, 'El precio base no puede ser negativo')
+    .max(9_999_999_999, 'Monto demasiado grande')
+    .optional(),
   bidIncrement: monto('El incremento de puja debe ser mayor a 0').optional(),
 });
 

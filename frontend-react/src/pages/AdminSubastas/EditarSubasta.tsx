@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../services/AuthContext';
+import { conduceRemate } from '../../services/roles';
 import { api, ApiError, uploadUrl } from '../../services/api';
 import type { AuctionStatus } from '../../services/auctions';
 import LotesSubasta, { type LotAdmin } from './LotesSubasta';
@@ -22,6 +23,8 @@ export interface AuctionAdmin {
   status: AuctionStatus;
   /** Publicada: la ve el público. Se crea oculta. */
   published: boolean;
+  /** Archivada: fuera de todas las listas (null = no) */
+  archivedAt: string | null;
   lots: LotAdmin[];
 }
 
@@ -190,6 +193,24 @@ export default function EditarSubasta() {
     }
   };
 
+  // Archivar: sale de todas las listas (y queda oculta) sin perder los datos
+  const alternarArchivada = async () => {
+    if (!auction) return;
+    const archivar = !auction.archivedAt;
+    if (archivar && !window.confirm('¿Archivar la subasta? Sale de todas las listas y el público deja de verla. No se pierde nada.')) return;
+    limpiarMensajes();
+    setBusy(true);
+    try {
+      await api.patch(`/subastas/${auction.id}`, { archived: archivar });
+      await cargar();
+      setAviso(archivar ? 'Subasta archivada.' : 'Subasta desarchivada. Sigue oculta hasta que la publiques.');
+    } catch (err) {
+      setError(mensaje(err, 'No se pudo archivar la subasta'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const subirArchivoPortada = (auctionId: string, file: File) => {
     const fd = new FormData();
     fd.append('image', file);
@@ -272,7 +293,7 @@ export default function EditarSubasta() {
           <Link to="/admin/subastas" className={panel.btnGris}>
             Volver a la lista
           </Link>
-          {!esNueva && auction && (
+          {!esNueva && auction && !auction.archivedAt && (
             <button
               type="button"
               className={auction.published ? panel.btnGris : panel.btnNegro}
@@ -280,6 +301,11 @@ export default function EditarSubasta() {
               disabled={busy}
             >
               {auction.published ? 'Ocultar subasta' : 'Publicar subasta'}
+            </button>
+          )}
+          {!esNueva && auction && (
+            <button type="button" className={panel.btnGris} onClick={alternarArchivada} disabled={busy}>
+              {auction.archivedAt ? 'Desarchivar' : 'Archivar'}
             </button>
           )}
           {!esNueva && (
@@ -297,7 +323,12 @@ export default function EditarSubasta() {
 
       {error && <div className={panel.alertDanger}>{error}</div>}
       {aviso && <div className={panel.alertSuccess}>{aviso}</div>}
-      {!esNueva && auction && !auction.published && (
+      {auction?.archivedAt && (
+        <div className={`${panel.alertDanger} ${styles.oculta}`}>
+          Esta subasta está <strong>archivada</strong>: no sale en ninguna lista y el público no la ve.
+        </div>
+      )}
+      {!esNueva && auction && !auction.published && !auction.archivedAt && (
         <div className={`${panel.alertDanger} ${styles.oculta}`}>
           Esta subasta está <strong>oculta</strong>: el público no la ve. Completala y tocá "Publicar subasta" cuando esté lista.
         </div>
@@ -352,7 +383,7 @@ export default function EditarSubasta() {
               {!esNueva && (
                 <label className={styles.campo}>
                   <span>Estado</span>
-                  <select className={panel.input} value={form.status} onChange={set('status')}>
+                  <select className={panel.input} value={form.status} onChange={set('status')} disabled={!conduceRemate(user)}>
                     {(Object.keys(ESTADOS) as AuctionStatus[]).map((s) => (
                       <option key={s} value={s}>
                         {ESTADOS[s]}
@@ -421,7 +452,7 @@ export default function EditarSubasta() {
               <h2>Borrar subasta</h2>
               <p className={panel.nota}>
                 Borra la subasta con todos sus lotes y fotos. No se puede si ya recibió ofertas o tiene lotes vendidos:
-                en ese caso, cambiá el estado a "Cancelada".
+                en ese caso, archivala.
               </p>
               <button type="button" className={styles.btnRojo} onClick={borrarSubasta} disabled={busy}>
                 Borrar subasta

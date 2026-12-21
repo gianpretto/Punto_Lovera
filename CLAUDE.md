@@ -183,6 +183,29 @@ igual que una puja normal. Endpoints: `GET/POST /subastas/:id/postores-sala`,
   label; comprobante: la zona entera es el botón a propósito; avatar: botón
   que abre un input oculto).
 
+## Requerimientos de Gian (17 y 21 dic 2026, implementados)
+
+- **Roles** (`frontend-react/src/services/roles.ts`, `conduceRemate` en
+  `backend/src/services/visibilidad.ts`): en la base no cambiaron los
+  valores, cambia cómo se muestran. `ADMIN` = **"Martillero"** (todo) y
+  `MARTILLERO` = **"Moderador"**: administra subastas, lotes y personas,
+  modera el chat y contesta privados, pero no prende la cámara, no
+  adjudica, no cambia el lote en remate, no corrige en vivo, no anula
+  ofertas, no usa los postores de sala ni abre/finaliza (403). Comprobantes,
+  reintegros, consultas y configuración siguen siendo solo de `ADMIN`.
+- **Lote**: descripción, precio base e incremento opcionales. Sin base
+  (`starting_price` 0) la primera oferta mínima es el incremento; sin
+  incremento, $1.000.
+- **Archivar subasta** (`auctions.archived_at`, migración 0016): `PATCH
+  /subastas/:id { archived }`. Sale de todas las listas y queda oculta; el
+  staff las ve con `?archivadas=1` ("Ver archivadas"). No se puede en vivo.
+  Al desarchivar sigue oculta hasta publicarla.
+- **Lotes en el celular**: "Agregar lote" también debajo de la lista; el
+  editor se abre y la pantalla va hasta él; orden: datos → fotos → Guardar/Cerrar.
+- Perfil: iniciales si no hay foto (la foto sigue siendo opcional y local
+  al navegador). Ojo en las contraseñas (`Campo`). Aviso "Martillero
+  silenciado" en la sala (`cam:mute`). Fotos verticales enteras en `VisorLote`.
+
 ## Administración, reintegros y seguridad (oct 2026)
 
 - **Admin de subastas** (MARTILLERO/ADMIN): `/admin/subastas` (lista),
@@ -329,8 +352,8 @@ y `http://localhost:5173`.
   exista su número y va después de él (`ORDEN_LOTES`). Front: "12 BIS".
 - **Lote anterior**: `POST /subastas/:id/lote-anterior` (y siguiente) en el
   orden del catálogo.
-- **Apertura al llegar la hora**: `apertura.service.ts` cada 15 s pasa a
-  ACTIVA las publicadas PROXIMA cuyo horario pasó hace menos de 12 h (además
+- **Apertura al llegar la hora**: `apertura.service.ts` con un timer al
+  horario de la próxima (sin consultar la base cada 15 s) pasa a ACTIVA las publicadas PROXIMA cuyo horario pasó hace menos de 12 h (además
   de abrirse con OBS). El front ya la muestra activa al llegar a cero.
 - **Chat**: privados usuario ↔ martillero (`chat_messages.private_user_id`;
   socket `chat:message` con `privado: true` o `paraUserId`; salas
@@ -532,26 +555,7 @@ decisiones): `docs/pendientes-produccion.md`. Mantenerlo al día.
    backend, pero la corrida agendada no pudo abrir los previews. Sobre todo
    el panel del martillero (chat, cámara de otro martillero, carrusel) y la
    lista de últimos adjudicados en el celular.
-6. **Requerimientos de Gian (17 dic 2026, no hechos):**
-   - Ícono de ojo para mostrar la contraseña en Login y Registro.
-   - Archivar subastas: hoy no se pueden borrar con lotes vendidos.
-     Estado "archivada" (o similar) que la saque de las listas sin perder
-     los datos. "Después lo vemos".
-   - Nuevo/Editar lote: precio base, incremento y descripción **opcionales**
-     (definir qué pasa en la sala sin base / sin incremento).
-   - Sala: aviso en la cámara del espectador cuando el martillero tiene el
-     micrófono silenciado (hoy solo lo ve el martillero en su panel).
-   - Admin de lotes en el celular: con muchos lotes hay que subir hasta
-     arriba para "Agregar lote" y volver a bajar. "Guardar lote" y "Cerrar"
-     abajo de todo, "Subir fotos" arriba de esos dos.
-   - **ERROR GRAVE**: las fotos verticales no se adaptan (scroll infinito
-     hacia abajo). Revisar dónde (admin de lotes, carrusel, visor).
-   - "Falta verificar tu celular para poder ofertar": en rojo.
-   - Foto de perfil: el cliente propone sacarla y dar 10 fotos de stock.
-     Pendiente de decisión (ver opinión en el chat).
-   - **Roles**: el más alto pasa a ser "Martillero" (todo); el otro
-     ("Admin"/"Moderador") igual pero sin prender la cámara, adjudicar,
-     cambiar el lote en remate, etc. Hoy se llaman al revés (ADMIN es el
-     más alto). Definir la tabla de permisos con Gian antes de tocarlo.
+6. Servidor TURN para la cámara (`WEBRTC_ICE_SERVERS`): decidido para
+   producción, no ahora.
 7. Opcional: si Gian consigue acceso de escritura al repo `rtsp-manager`,
    arreglar el bug de concurrencia documentado en `backend/README.md`.

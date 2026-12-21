@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../config/db';
 import { auctions, bids, lotImages, lots } from '../db/schema';
 import { reprogramarApertura } from './apertura.service';
@@ -12,15 +12,17 @@ type AuctionStatus = (typeof auctions.$inferSelect)['status'];
 export const ORDEN_LOTES = [asc(lots.number), asc(lots.bis)];
 
 // incluirOcultas: solo para el martillero/admin (las no publicadas)
-const filtro = (statuses: AuctionStatus[] | undefined, incluirOcultas: boolean) =>
+// Las archivadas no salen en ninguna lista, salvo la de archivadas del admin
+const filtro = (statuses: AuctionStatus[] | undefined, incluirOcultas: boolean, archivadas = false) =>
   and(
+    archivadas ? isNotNull(auctions.archivedAt) : isNull(auctions.archivedAt),
     statuses?.length ? inArray(auctions.status, statuses) : undefined,
     incluirOcultas ? undefined : eq(auctions.published, true)
   );
 
-export async function listAuctions(statuses?: AuctionStatus[], incluirOcultas = false) {
+export async function listAuctions(statuses?: AuctionStatus[], incluirOcultas = false, archivadas = false) {
   return db.query.auctions.findMany({
-    where: filtro(statuses, incluirOcultas),
+    where: filtro(statuses, incluirOcultas, archivadas),
     orderBy: (a, { asc }) => asc(a.startsAt),
     with: { lots: { columns: { id: true } } },
   });
@@ -155,7 +157,8 @@ export async function createAuction(
 
 export async function updateAuction(
   id: string,
-  data: Partial<{
+  { archived, ...data }: Partial<{
+    archived: boolean;
     title: string;
     description: string;
     location: string;
@@ -166,16 +169,27 @@ export async function updateAuction(
   }>
 ) {
   const before = await getAuctionById(id);
+  if (archived && (data.status ?? before.status) === 'ACTIVA') {
+    throw Errors.badRequest('No se puede archivar una subasta en vivo: finalizala primero');
+  }
+  const quedaArchivada = archived ?? before.archivedAt !== null;
+  if (quedaArchivada && (data.published || data.status === 'ACTIVA')) {
+    throw Errors.badRequest('La subasta está archivada: desarchivala primero');
+  }
+  // Al archivar queda oculta: el público no la ve, no se abre sola ni sale en
+  // favoritos. Al desarchivar sigue oculta hasta que la publiquen de nuevo.
+  const archivo =
+    archived === undefined ? {} : archived ? { archivedAt: new Date(), published: false } : { archivedAt: null };
   const [auction] = await db
     .update(auctions)
-    .set({ ...data, updatedAt: new Date() })
+    .set({ ...data, ...archivo, updatedAt: new Date() })
     .where(eq(auctions.id, id))
     .returning();
   // Si se cambió o quitó la portada, la imagen vieja (si era subida) ya no se usa
   if (data.coverImageUrl !== undefined && before.coverImageUrl !== data.coverImageUrl) {
     await removeUploadedFile(before.coverImageUrl);
   }
-  if (data.startsAt !== undefined || data.status !== undefined || data.published !== undefined) {
+  if (data.startsAt !== undefined || data.status !== undefined || data.published !== undefined || archived !== undefined) {
     reprogramarApertura();
   }
   return auction;
@@ -193,12 +207,12 @@ export async function deleteAuction(id: string) {
   // Una subasta con lotes vendidos u ofertas tiene historial (compras,
   // crédito retenido de quien va ganando): no se borra, se cancela.
   if (auction.lots.some((l) => l.sold)) {
-    throw Errors.badRequest('No se puede borrar una subasta con lotes vendidos. Podés marcarla como cancelada.');
+    throw Errors.badRequest('No se puede borrar una subasta con lotes vendidos. Podés archivarla.');
   }
   if (lotIds.length > 0) {
     const [bid] = await db.select({ id: bids.id }).from(bids).where(inArray(bids.lotId, lotIds)).limit(1);
     if (bid) {
-      throw Errors.badRequest('No se puede borrar una subasta que ya recibió ofertas. Podés marcarla como cancelada.');
+      throw Errors.badRequest('No se puede borrar una subasta que ya recibió ofertas. Podés archivarla.');
     }
   }
 

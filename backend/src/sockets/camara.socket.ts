@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../config/db';
 import { users } from '../db/schema';
 import { env } from '../config/env';
-import { esStaff } from '../services/visibilidad';
+import { conduceRemate } from '../services/visibilidad';
 import { autoOpenOnStream } from '../services/live.service';
 import { broadcastRoomState } from '../services/realtime.service';
 
@@ -81,7 +81,7 @@ export function registerCamaraHandlers(io: Server) {
   }
 
   io.on('connection', (socket: Socket) => {
-    const staff = () => esStaff({ role: socket.data.role });
+    const conduce = () => conduceRemate({ role: socket.data.role });
 
     // Al entrar a la sala con la cámara prendida: se le avisa para que mire.
     // (auction:join es asíncrono: se espera a que el socket quede en la sala)
@@ -103,7 +103,7 @@ export function registerCamaraHandlers(io: Server) {
       if (env.video.mode !== 'webrtc') {
         return socket.emit('cam:error', { message: 'La cámara del navegador no está habilitada (VIDEO_MODE)' });
       }
-      if (!staff() || !socket.rooms.has(sala(auctionId))) {
+      if (!conduce() || !socket.rooms.has(sala(auctionId))) {
         return socket.emit('cam:error', { message: 'Solo el martillero puede transmitir, desde la sala del remate' });
       }
       const anterior = emisores.get(auctionId);

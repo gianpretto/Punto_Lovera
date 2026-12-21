@@ -72,6 +72,8 @@ export interface ChatMessage {
   anulada?: boolean;
   /** Lo escribió el martillero o un admin (se destaca) */
   staff?: boolean;
+  /** De los staff: es moderador (no el martillero) */
+  moderador?: boolean;
   /** Privado entre ese usuario y el martillero (null = público) */
   privateUserId?: string | null;
 }
@@ -85,6 +87,8 @@ interface ServerMessage {
   isOffer: boolean;
   bidId?: string;
   staff?: boolean;
+  /** De los staff: es moderador (no el martillero) */
+  moderador?: boolean;
   privateUserId?: string | null;
 }
 
@@ -111,6 +115,7 @@ const toChat = (m: ServerMessage): ChatMessage => ({
   time: formatTime(m.time),
   isOffer: m.isOffer,
   staff: m.staff ?? false,
+  moderador: m.moderador ?? false,
   privateUserId: m.privateUserId ?? null,
 });
 

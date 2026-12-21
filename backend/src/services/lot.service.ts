@@ -65,7 +65,7 @@ async function assertNumberFree(auctionId: string, number: number, bis: boolean,
 
 export async function createLot(
   auctionId: string,
-  data: { number: number; bis?: boolean; title: string; description: string; startingPrice: number; bidIncrement?: number }
+  data: { number: number; bis?: boolean; title: string; description?: string; startingPrice?: number; bidIncrement?: number }
 ) {
   const [auction] = await db.select().from(auctions).where(eq(auctions.id, auctionId));
   if (!auction) throw Errors.notFound('Subasta');
@@ -78,10 +78,10 @@ export async function createLot(
       number: data.number,
       bis: data.bis ?? false,
       title: data.title,
-      description: data.description,
+      description: data.description ?? '',
       // Sin ofertas todavía: el precio actual arranca en el precio base
-      startingPrice: String(data.startingPrice),
-      currentPrice: String(data.startingPrice),
+      startingPrice: String(data.startingPrice ?? 0),
+      currentPrice: String(data.startingPrice ?? 0),
       bidIncrement: data.bidIncrement ? String(data.bidIncrement) : undefined,
     })
     .returning();

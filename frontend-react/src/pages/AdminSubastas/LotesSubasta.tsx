@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, ApiError, uploadUrl } from '../../services/api';
 import panel from '../PanelMartillero/PanelMartillero.module.scss';
 import * as v from '../../services/validaciones';
@@ -38,6 +38,7 @@ interface Props {
 }
 
 const MAX_FOTOS_POR_SUBIDA = 10;
+const INCREMENTO_POR_DEFECTO = 1000; // el mismo que el backend
 
 const pesos = (n: number | string) => `$${Number(n).toLocaleString('es-AR')}`;
 const numeroLote = (l: { number: number; bis?: boolean }) => `${l.number}${l.bis ? ' bis' : ''}`;
@@ -104,8 +105,8 @@ export default function LotesSubasta({ auction, onChange, onError, onAviso }: Pr
                 <tr key={l.id} className={editando === l.id ? panel.filaActual : ''}>
                   <td>{numeroLote(l)}</td>
                   <td>{l.title}</td>
-                  <td>{pesos(l.startingPrice)}</td>
-                  <td>{pesos(l.currentPrice)}</td>
+                  <td>{Number(l.startingPrice) ? pesos(l.startingPrice) : 'Sin base'}</td>
+                  <td>{Number(l.currentPrice) ? pesos(l.currentPrice) : '—'}</td>
                   <td>{pesos(l.bidIncrement)}</td>
                   <td>{l.images.length}</td>
                   <td>{l.sold ? 'Vendido' : l.leaderId ? 'Con ofertas' : 'Sin ofertas'}</td>
@@ -134,6 +135,13 @@ export default function LotesSubasta({ auction, onChange, onError, onAviso }: Pr
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* También abajo: con muchos lotes, en el celular no hay que volver a subir */}
+      {lotes.length > 0 && !editando && (
+        <button type="button" className={`${panel.btnNegro} ${panel.mt}`} onClick={() => setEditando('nuevo')}>
+          Agregar lote
+        </button>
       )}
 
       {editando === 'nuevo' && (
@@ -188,11 +196,17 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
   const [fotosNuevas, setFotosNuevas] = useState<File[]>([]);
   const [title, setTitle] = useState(lote?.title ?? '');
   const [description, setDescription] = useState(lote?.description ?? '');
-  const [startingPrice, setStartingPrice] = useState(lote ? String(Number(lote.startingPrice)) : '');
+  const [startingPrice, setStartingPrice] = useState(lote && Number(lote.startingPrice) ? String(Number(lote.startingPrice)) : '');
   const [bidIncrement, setBidIncrement] = useState(lote ? String(Number(lote.bidIncrement)) : '');
   const [busy, setBusy] = useState(false);
   const descripcionRef = useRef<HTMLTextAreaElement>(null);
   const descripcionId = useId();
+  // Se abre debajo de la lista: se lleva la pantalla hasta el formulario
+  const editorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Con llaves: en Chrome nuevo devuelve una promesa y React la tomaría como limpieza
+    editorRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
 
   // B / I: envuelve lo seleccionado con **...** / *...* (sin selección, deja
   // las marcas con el cursor en el medio). Se muestra con TextoFormato.
@@ -220,9 +234,8 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
         : 'El número de lote tiene que ser un entero entre 1 y 100.000.',
       v.requerido(title, 'Indicá un título para el lote.'),
       v.largoMaximo(title, v.LARGOS.titulo),
-      v.requerido(description, 'Indicá una descripción para el lote.'),
       v.largoMaximo(description, v.LARGOS.descripcion),
-      precioBloqueado ? undefined : v.monto(startingPrice, 'El precio base'),
+      precioBloqueado || !startingPrice ? undefined : v.monto(startingPrice, 'El precio base'),
       bidIncrement ? v.monto(bidIncrement, 'El incremento') : undefined
     );
     if (invalido) {
@@ -239,7 +252,8 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
       title: title.trim(),
       description: description.trim(),
       ...(precioBloqueado ? {} : { startingPrice: Number(startingPrice) }),
-      ...(bidIncrement ? { bidIncrement: Number(bidIncrement) } : {}),
+      // Vacío = el de siempre
+      bidIncrement: Number(bidIncrement) || INCREMENTO_POR_DEFECTO,
     };
     setBusy(true);
     try {
@@ -305,7 +319,7 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
   };
 
   return (
-    <div className={styles.loteEditor}>
+    <div ref={editorRef} className={styles.loteEditor}>
       <h3>{lote ? `Editar lote ${numeroLote(lote)}` : 'Nuevo lote'}</h3>
       <form className={`${styles.form} ${styles.formLote}`} onSubmit={guardar}>
         <label className={styles.campo}>
@@ -334,7 +348,7 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
         </label>
         <div className={`${styles.campo} ${styles.campoAncho}`}>
           <span className={styles.descripcionCabecera}>
-            <label htmlFor={descripcionId}>Descripción</label>
+            <label htmlFor={descripcionId}>Descripción (opcional)</label>
             <span className={styles.formato}>
               <button type="button" onClick={() => marcar('**')} title="Negrita (**texto**)" aria-label="Negrita">
                 <strong>B</strong>
@@ -350,13 +364,12 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             className={panel.input}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            required
             rows={3}
             maxLength={v.LARGOS.descripcion}
           />
         </div>
         <label className={`${styles.campo} ${styles.mitad}`}>
-          <span>Precio base ($) · interno</span>
+          <span>Precio base ($) · interno (opcional)</span>
           <input
             className={panel.input}
             type="number"
@@ -365,19 +378,18 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             max={v.MONTO_MAXIMO}
             value={startingPrice}
             onChange={(e) => setStartingPrice(e.target.value)}
-            required
             disabled={precioBloqueado}
           />
           {precioBloqueado ? (
             <span className={styles.ayuda}>No se puede cambiar: el lote ya tiene ofertas.</span>
           ) : (
             <span className={styles.ayuda}>
-              El público ve "SIN BASE". En la sala, la primera oferta mínima es este precio.
+              El público ve "SIN BASE". En la sala, la primera oferta mínima es este precio (vacío: el incremento).
             </span>
           )}
         </label>
         <label className={`${styles.campo} ${styles.mitad}`}>
-          <span>Incremento de puja ($)</span>
+          <span>Incremento de puja ($) (opcional)</span>
           <input
             className={panel.input}
             type="number"
@@ -388,7 +400,7 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             onChange={(e) => setBidIncrement(e.target.value)}
             placeholder="1000"
           />
-          <span className={styles.ayuda}>Cuánto tiene que subir, como mínimo, cada oferta.</span>
+          <span className={styles.ayuda}>Cuánto tiene que subir, como mínimo, cada oferta. Vacío: $1.000.</span>
         </label>
         {!lote && (
           <div className={`${styles.campo} ${styles.campoAncho}`}>
@@ -420,6 +432,45 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             )}
           </div>
         )}
+        {lote && (
+          <div className={styles.campoAncho}>
+            <h3>Fotos ({lote.images.length})</h3>
+            {lote.images.length === 0 ? (
+              <p className={panel.vacio}>Este lote todavía no tiene fotos.</p>
+            ) : (
+              <div className={styles.fotos}>
+                {lote.images.map((img) => (
+                  <div key={img.id} className={styles.foto}>
+                    <img src={uploadUrl(img.url)} alt={`Foto del lote ${numeroLote(lote)}`} />
+                    <button
+                      type="button"
+                      className={styles.borrarFoto}
+                      onClick={() => borrarFoto(img.id)}
+                      disabled={busy}
+                      aria-label="Borrar foto"
+                      title="Borrar foto"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className={styles.subirFotos}>
+              <label className={`${panel.btnChico} ${styles.archivo}`}>
+                {busy ? 'Subiendo...' : 'Subir fotos'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  multiple
+                  onChange={subirFotos}
+                  disabled={busy}
+                />
+              </label>
+              <span className={styles.ayuda}>Hasta {MAX_FOTOS_POR_SUBIDA} por vez, 8 MB cada una.</span>
+            </div>
+          </div>
+        )}
         <div className={styles.botonera}>
           <button type="submit" className={panel.btnNegro} disabled={busy}>
             {busy ? 'Guardando...' : lote ? 'Guardar lote' : 'Crear lote'}
@@ -429,46 +480,6 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
           </button>
         </div>
       </form>
-
-      {lote && (
-        <>
-          <h3 className={panel.mt}>Fotos ({lote.images.length})</h3>
-          {lote.images.length === 0 ? (
-            <p className={panel.vacio}>Este lote todavía no tiene fotos.</p>
-          ) : (
-            <div className={styles.fotos}>
-              {lote.images.map((img) => (
-                <div key={img.id} className={styles.foto}>
-                  <img src={uploadUrl(img.url)} alt={`Foto del lote ${numeroLote(lote)}`} />
-                  <button
-                    type="button"
-                    className={styles.borrarFoto}
-                    onClick={() => borrarFoto(img.id)}
-                    disabled={busy}
-                    aria-label="Borrar foto"
-                    title="Borrar foto"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className={styles.subirFotos}>
-            <label className={`${panel.btnChico} ${styles.archivo}`}>
-              {busy ? 'Subiendo...' : 'Subir fotos'}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                multiple
-                onChange={subirFotos}
-                disabled={busy}
-              />
-            </label>
-            <span className={styles.ayuda}>Hasta {MAX_FOTOS_POR_SUBIDA} por vez, 8 MB cada una.</span>
-          </div>
-        </>
-      )}
     </div>
   );
 }

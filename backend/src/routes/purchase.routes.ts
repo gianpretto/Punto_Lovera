@@ -9,7 +9,7 @@ router.get('/ofertas', requireAuth, purchaseController.myOffers);
 router.post(
   '/cerrar-lote/:lotId',
   requireAuth,
-  requireRole('MARTILLERO', 'ADMIN'),
+  requireRole('ADMIN'),
   purchaseController.closeLot
 );
 

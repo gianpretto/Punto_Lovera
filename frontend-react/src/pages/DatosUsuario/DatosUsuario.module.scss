@@ -116,6 +116,13 @@
   transition: border-color 0.15s ease;
 }
 
+.iniciales {
+  font-family: t.$font-titulo;
+  font-size: 64px;
+  line-height: 1;
+  color: t.$verde;
+}
+
 .avatarImagen {
   width: 100%;
   height: 100%;

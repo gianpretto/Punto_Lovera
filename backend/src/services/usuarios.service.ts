@@ -177,12 +177,12 @@ export async function updateUser(id: string, cambios: CambiosUsuario, editor: { 
   if (actual.deletedAt) throw Errors.badRequest('Esta cuenta fue dada de baja');
 
   if (cambios.role !== undefined && cambios.role !== actual.role) {
-    if (editor.role !== 'ADMIN') throw Errors.forbidden('Solo un administrador puede cambiar el rol');
+    if (editor.role !== 'ADMIN') throw Errors.forbidden('Solo un martillero puede cambiar el rol');
     if (id === editor.userId) throw Errors.badRequest('No podés cambiarte el rol a vos mismo');
   }
-  // Un martillero no edita a un admin
+  // Un moderador no edita a un martillero
   if (editor.role !== 'ADMIN' && actual.role === 'ADMIN') {
-    throw Errors.forbidden('Solo un administrador puede editar a otro administrador');
+    throw Errors.forbidden('Solo un martillero puede editar a otro martillero');
   }
 
   const [updated] = await db

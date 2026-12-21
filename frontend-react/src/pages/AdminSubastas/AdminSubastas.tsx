@@ -37,6 +37,7 @@ export default function AdminSubastas() {
 
   const [auctions, setAuctions] = useState<AuctionListItem[] | null>(null);
   const [error, setError] = useState('');
+  const [verArchivadas, setVerArchivadas] = useState(false);
 
   useEffect(() => {
     if (!loading && !esMartillero) navigate(user ? '/' : '/login');
@@ -44,16 +45,23 @@ export default function AdminSubastas() {
 
   useEffect(() => {
     if (!esMartillero) return;
+    let vigente = true;
     api
-      // ?ocultas=1: también las que todavía no se publicaron
-      .get<{ auctions: AuctionListItem[] }>('/subastas?ocultas=1')
+      // ?ocultas=1: también las que todavía no se publicaron; ?archivadas=1: solo esas
+      .get<{ auctions: AuctionListItem[] }>(verArchivadas ? '/subastas?archivadas=1' : '/subastas?ocultas=1')
       // Las más nuevas (o más lejanas en el tiempo) primero
-      .then(({ auctions }) => setAuctions([...auctions].sort((a, b) => b.startsAt.localeCompare(a.startsAt))))
+      .then(({ auctions }) => {
+        if (vigente) setAuctions([...auctions].sort((a, b) => b.startsAt.localeCompare(a.startsAt)));
+      })
       .catch((err) => {
+        if (!vigente) return;
         setAuctions([]);
         setError(err instanceof ApiError ? err.message : 'No se pudieron cargar las subastas');
       });
-  }, [esMartillero]);
+    return () => {
+      vigente = false;
+    };
+  }, [esMartillero, verArchivadas]);
 
   if (!esMartillero) return null;
 
@@ -64,9 +72,22 @@ export default function AdminSubastas() {
           <h1>ADMINISTRAR SUBASTAS</h1>
           <p className={panel.subtitle}>Cargá los remates, sus lotes y fotos.</p>
         </div>
-        <Link to="/admin/subastas/nueva" className={panel.btnNegro}>
-          Nueva subasta
-        </Link>
+        <div className={styles.links}>
+          <button
+            type="button"
+            className={panel.btnGris}
+            onClick={() => {
+              setAuctions(null);
+              setError('');
+              setVerArchivadas((v) => !v);
+            }}
+          >
+            {verArchivadas ? 'Volver a las subastas' : 'Ver archivadas'}
+          </button>
+          <Link to="/admin/subastas/nueva" className={panel.btnNegro}>
+            Nueva subasta
+          </Link>
+        </div>
       </div>
 
       {error && <div className={panel.alertDanger}>{error}</div>}
@@ -75,7 +96,7 @@ export default function AdminSubastas() {
         {auctions === null ? (
           <p className={panel.vacio}>Cargando...</p>
         ) : auctions.length === 0 ? (
-          <p className={panel.vacio}>Todavía no hay subastas cargadas.</p>
+          <p className={panel.vacio}>{verArchivadas ? 'No hay subastas archivadas.' : 'Todavía no hay subastas cargadas.'}</p>
         ) : (
           <div className={panel.tableResponsive}>
             <table className={panel.table}>
@@ -104,7 +125,7 @@ export default function AdminSubastas() {
                     </td>
                     <td>
                       <span className={`${styles.estado} ${a.published ? styles.publicada : styles.oculta}`}>
-                        {a.published ? 'Publicada' : 'Oculta'}
+                        {verArchivadas ? 'Archivada' : a.published ? 'Publicada' : 'Oculta'}
                       </span>
                     </td>
                     <td>{a.lots.length}</td>

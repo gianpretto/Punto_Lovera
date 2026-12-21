@@ -5,7 +5,7 @@ import * as auctionService from '../services/auction.service';
 import { createAuctionSchema, createPassSchema, setCurrentLotSchema, updateAuctionSchema } from '../schemas/auction.schema';
 import * as passService from '../services/pass.service';
 import { Errors } from '../utils/AppError';
-import { assertVisible, esStaff, lotePublico } from '../services/visibilidad';
+import { assertVisible, conduceRemate, esStaff, lotePublico } from '../services/visibilidad';
 import { broadcastRoomState, setCurrentLotAndBroadcast } from '../services/realtime.service';
 import { auctions } from '../db/schema';
 import { removeUploadedFile, toPublicUrl } from '../middleware/upload.middleware';
@@ -30,13 +30,16 @@ const listQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(24).default(6),
   // ?ocultas=1: el admin ve también las no publicadas
   ocultas: z.literal('1').optional(),
+  // ?archivadas=1: solo las archivadas (admin, sin paginar)
+  archivadas: z.literal('1').optional(),
 });
 
 export const list = asyncHandler(async (req: Request, res: Response) => {
-  const { status, page, pageSize, ocultas } = listQuerySchema.parse(req.query);
+  const { status, page, pageSize, ocultas, archivadas } = listQuerySchema.parse(req.query);
   const incluirOcultas = ocultas === '1' && esStaff(req.user);
-  if (page === undefined) {
-    const auctions = await auctionService.listAuctions(status as AuctionStatus[] | undefined, incluirOcultas);
+  const verArchivadas = archivadas === '1' && esStaff(req.user);
+  if (page === undefined || verArchivadas) {
+    const auctions = await auctionService.listAuctions(status as AuctionStatus[] | undefined, incluirOcultas || verArchivadas, verArchivadas);
     return res.json({ auctions: auctions.map(conCamara) });
   }
   const pagina = await auctionService.listAuctionsPage(
@@ -82,6 +85,12 @@ export const create = asyncHandler(async (req: Request, res: Response) => {
 
 export const update = asyncHandler(async (req: Request, res: Response) => {
   const data = updateAuctionSchema.parse(req.body);
+  // Abrir, finalizar o cancelar es conducir el remate. El form de edición
+  // manda el estado siempre: solo importa si cambia.
+  if (data.status !== undefined && !conduceRemate(req.user)) {
+    const actual = await auctionService.getAuctionSummary(req.params.id);
+    if (actual.status !== data.status) throw Errors.forbidden('Solo el martillero puede cambiar el estado de la subasta');
+  }
   const auction = await auctionService.updateAuction(req.params.id, data);
   // La sala abierta se entera del cambio de estado/título (best-effort)
   broadcastRoomState(req.params.id).catch(() => undefined);

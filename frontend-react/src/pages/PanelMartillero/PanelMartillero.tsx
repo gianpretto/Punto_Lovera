@@ -7,6 +7,7 @@ import VisorLote from '../../components/lotes/VisorLote';
 import { partirDescripcion, textoNumeroLote, type LoteCatalogo } from '../../components/lotes/lote';
 import { useCamaraEmisor, useCamaraEnSala, useCamaraEspectador } from '../../services/camara';
 import { useAuth } from '../../services/AuthContext';
+import { conduceRemate } from '../../services/roles';
 import { api, ApiError, getToken, uploadUrl } from '../../services/api';
 import { useAuctionRoom } from '../../services/useAuctionRoom';
 import ChatSala from '../SubastaActiva/ChatSala';
@@ -130,6 +131,8 @@ export default function PanelMartillero() {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
   const esMartillero = user?.role === 'MARTILLERO' || user?.role === 'ADMIN';
+  // El moderador ve el panel y modera, pero no conduce el remate
+  const conduce = conduceRemate(user);
   const token = user ? getToken() : null;
 
   // Errores del chat de la sala (mensaje rechazado, etc.)
@@ -216,12 +219,12 @@ export default function PanelMartillero() {
   // Estado de la transmisión: al entrar, al cambiar la cámara y cada 10 s
   // mientras hay clave (para mostrar "recibiendo señal" cuando OBS arranca)
   useEffect(() => {
-    if (!esMartillero) return;
+    if (!conduce) return;
     cargarStream();
     if (!state?.auction.cameraOn) return;
     const t = setInterval(cargarStream, 10000);
     return () => clearInterval(t);
-  }, [esMartillero, cargarStream, state?.auction.cameraOn]);
+  }, [conduce, cargarStream, state?.auction.cameraOn]);
 
   // Se recarga cada vez que la sala cambia (lote nuevo, puja, cámara)
   useEffect(() => {
@@ -341,8 +344,8 @@ export default function PanelMartillero() {
   }, [id]);
 
   useEffect(() => {
-    if (esMartillero) cargarPostores();
-  }, [esMartillero, cargarPostores]);
+    if (conduce) cargarPostores();
+  }, [conduce, cargarPostores]);
 
   // Sin "busy": en pleno remate se toca seguido y no tiene que trabar el resto
   const ofertarPostor = async (p: PostorSala) => {
@@ -403,7 +406,7 @@ export default function PanelMartillero() {
   const minimaManual = Boolean(lotActual?.minNextBidManual);
   // La sala manda el precio sin base para el público: la base sale de la subasta (staff)
   const baseActual = auction?.lots.find((l) => l.id === lotActual?.id)?.startingPrice;
-  const precioActual = lotActual?.currentPrice ?? (baseActual != null ? Number(baseActual) : null);
+  const precioActual = lotActual?.currentPrice ?? (Number(baseActual) || null);
 
   // Gana quien va ganando el lote (ya contempla anulaciones y correcciones)
   const adjudicar = () => {
@@ -611,7 +614,7 @@ export default function PanelMartillero() {
               <div className={styles.precios}>
                 <div>
                   <span className={styles.label}>{hayGanador ? 'Precio actual' : 'Sin ofertas · base (interna)'}</span>
-                  <span className={styles.precio}>{precioActual != null ? pesos(precioActual) : '—'}</span>
+                  <span className={styles.precio}>{precioActual != null ? pesos(precioActual) : 'Sin base'}</span>
                 </div>
                 <div>
                   <span className={styles.label}>Próxima puja mínima{minimaManual ? ' (a mano)' : ''}</span>
@@ -623,120 +626,124 @@ export default function PanelMartillero() {
                 <span className={styles.numero}>{pesos(lotActual.bidIncrement)}</span>
               </p>
 
-              <div className={styles.acciones}>
-                <button className={styles.btnNegro} onClick={adjudicar} disabled={busy || !hayGanador}>
-                  Adjudicar lote al mejor postor
-                </button>
-                <button className={styles.btnGris} onClick={loteAnterior} disabled={busy}>
-                  ← Lote anterior
-                </button>
-                <button className={styles.btnGris} onClick={siguienteLote} disabled={busy}>
-                  Siguiente lote →
-                </button>
-              </div>
-
-              {/* Correcciones en vivo (ej: alguien que oferta en joda) */}
-              <h3>Corregir en vivo</h3>
-              <form className={styles.correccion} onSubmit={cambiarPrecio}>
-                <label className={styles.label} htmlFor="corr-precio">Precio actual</label>
-                <input
-                  id="corr-precio"
-                  className={styles.input}
-                  inputMode="numeric"
-                  placeholder={precioActual != null ? pesos(precioActual) : ''}
-                  value={nuevoPrecio}
-                  onChange={(e) => setNuevoPrecio(e.target.value)}
-                  maxLength={15}
-                />
-                <button className={styles.btnChico} type="submit" disabled={busy || leerMonto(nuevoPrecio) == null}>
-                  Cambiar
-                </button>
-              </form>
-              <form className={styles.correccion} onSubmit={cambiarIncremento}>
-                <label className={styles.label} htmlFor="corr-incremento">Incremento</label>
-                <input
-                  id="corr-incremento"
-                  className={styles.input}
-                  inputMode="numeric"
-                  placeholder={pesos(lotActual.bidIncrement)}
-                  value={nuevoIncremento}
-                  onChange={(e) => setNuevoIncremento(e.target.value)}
-                  maxLength={15}
-                />
-                <button className={styles.btnChico} type="submit" disabled={busy || !leerMonto(nuevoIncremento)}>
-                  Cambiar
-                </button>
-              </form>
-              <form className={styles.correccion} onSubmit={cambiarMinima}>
-                <label className={styles.label} htmlFor="corr-minima">Próxima oferta mínima</label>
-                <input
-                  id="corr-minima"
-                  className={styles.input}
-                  inputMode="numeric"
-                  placeholder={pesos(lotActual.minNextBid)}
-                  value={nuevaMinima}
-                  onChange={(e) => setNuevaMinima(e.target.value)}
-                  maxLength={15}
-                />
-                <button className={styles.btnChico} type="submit" disabled={busy || !leerMonto(nuevaMinima)}>
-                  Fijar
-                </button>
-                {minimaManual && (
-                  <button className={styles.btnChico} type="button" onClick={minimaAutomatica} disabled={busy}>
-                    Volver al automático
-                  </button>
-                )}
-              </form>
-              <form className={styles.correccion} onSubmit={cambiarLider}>
-                <label className={styles.label} htmlFor="corr-lider">Va ganando</label>
-                <select
-                  id="corr-lider"
-                  className={styles.input}
-                  value={nuevoLider}
-                  onChange={(e) => setNuevoLider(e.target.value)}
-                >
-                  <option value="">{ganador}</option>
-                  {postores
-                    .filter((p) => p.userId !== lotActual.leaderId)
-                    .map((p) => (
-                      <option key={p.userId} value={p.userId}>
-                        {p.nombre}
-                      </option>
-                    ))}
-                  {hayGanador && <option value="nadie">Nadie</option>}
-                </select>
-                <button className={styles.btnChico} type="submit" disabled={busy || !nuevoLider}>
-                  Cambiar
-                </button>
-              </form>
-
-              {/* Postores de sala: ofertas que toma el martillero a nombre de
-                  ellos (en el chat: "Pedro (sala)") */}
-              <h3>Postores de sala</h3>
-              <ul className={styles.postoresSala}>
-                {postoresSala.map((p) => (
-                  <li key={p.id} className={p.id === lotActual.leaderFloorBidderId ? styles.postorGanando : ''}>
-                    <input
-                      className={styles.input}
-                      aria-label="Nombre del postor"
-                      defaultValue={p.name}
-                      maxLength={40}
-                      onBlur={(e) => renombrarPostor(p, e.target)}
-                      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-                    />
-                    <button
-                      className={`${styles.btnNegro} ${styles.numero}`}
-                      onClick={() => ofertarPostor(p)}
-                      disabled={busy || status !== 'ACTIVA' || p.id === lotActual.leaderFloorBidderId}
-                    >
-                      {p.id === lotActual.leaderFloorBidderId ? 'Va ganando' : `Ofertar ${pesos(lotActual.minNextBid)}`}
+              {conduce && (
+                <>
+                  <div className={styles.acciones}>
+                    <button className={styles.btnNegro} onClick={adjudicar} disabled={busy || !hayGanador}>
+                      Adjudicar lote al mejor postor
                     </button>
-                  </li>
-                ))}
-              </ul>
-              <button className={styles.btnGris} onClick={agregarPostor} disabled={busy}>
-                + Agregar postor
-              </button>
+                    <button className={styles.btnGris} onClick={loteAnterior} disabled={busy}>
+                      ← Lote anterior
+                    </button>
+                    <button className={styles.btnGris} onClick={siguienteLote} disabled={busy}>
+                      Siguiente lote →
+                    </button>
+                  </div>
+
+                  {/* Correcciones en vivo (ej: alguien que oferta en joda) */}
+                  <h3>Corregir en vivo</h3>
+                  <form className={styles.correccion} onSubmit={cambiarPrecio}>
+                    <label className={styles.label} htmlFor="corr-precio">Precio actual</label>
+                    <input
+                      id="corr-precio"
+                      className={styles.input}
+                      inputMode="numeric"
+                      placeholder={precioActual != null ? pesos(precioActual) : ''}
+                      value={nuevoPrecio}
+                      onChange={(e) => setNuevoPrecio(e.target.value)}
+                      maxLength={15}
+                    />
+                    <button className={styles.btnChico} type="submit" disabled={busy || leerMonto(nuevoPrecio) == null}>
+                      Cambiar
+                    </button>
+                  </form>
+                  <form className={styles.correccion} onSubmit={cambiarIncremento}>
+                    <label className={styles.label} htmlFor="corr-incremento">Incremento</label>
+                    <input
+                      id="corr-incremento"
+                      className={styles.input}
+                      inputMode="numeric"
+                      placeholder={pesos(lotActual.bidIncrement)}
+                      value={nuevoIncremento}
+                      onChange={(e) => setNuevoIncremento(e.target.value)}
+                      maxLength={15}
+                    />
+                    <button className={styles.btnChico} type="submit" disabled={busy || !leerMonto(nuevoIncremento)}>
+                      Cambiar
+                    </button>
+                  </form>
+                  <form className={styles.correccion} onSubmit={cambiarMinima}>
+                    <label className={styles.label} htmlFor="corr-minima">Próxima oferta mínima</label>
+                    <input
+                      id="corr-minima"
+                      className={styles.input}
+                      inputMode="numeric"
+                      placeholder={pesos(lotActual.minNextBid)}
+                      value={nuevaMinima}
+                      onChange={(e) => setNuevaMinima(e.target.value)}
+                      maxLength={15}
+                    />
+                    <button className={styles.btnChico} type="submit" disabled={busy || !leerMonto(nuevaMinima)}>
+                      Fijar
+                    </button>
+                    {minimaManual && (
+                      <button className={styles.btnChico} type="button" onClick={minimaAutomatica} disabled={busy}>
+                        Volver al automático
+                      </button>
+                    )}
+                  </form>
+                  <form className={styles.correccion} onSubmit={cambiarLider}>
+                    <label className={styles.label} htmlFor="corr-lider">Va ganando</label>
+                    <select
+                      id="corr-lider"
+                      className={styles.input}
+                      value={nuevoLider}
+                      onChange={(e) => setNuevoLider(e.target.value)}
+                    >
+                      <option value="">{ganador}</option>
+                      {postores
+                        .filter((p) => p.userId !== lotActual.leaderId)
+                        .map((p) => (
+                          <option key={p.userId} value={p.userId}>
+                            {p.nombre}
+                          </option>
+                        ))}
+                      {hayGanador && <option value="nadie">Nadie</option>}
+                    </select>
+                    <button className={styles.btnChico} type="submit" disabled={busy || !nuevoLider}>
+                      Cambiar
+                    </button>
+                  </form>
+
+                  {/* Postores de sala: ofertas que toma el martillero a nombre de
+                      ellos (en el chat: "Pedro (sala)") */}
+                  <h3>Postores de sala</h3>
+                  <ul className={styles.postoresSala}>
+                    {postoresSala.map((p) => (
+                      <li key={p.id} className={p.id === lotActual.leaderFloorBidderId ? styles.postorGanando : ''}>
+                        <input
+                          className={styles.input}
+                          aria-label="Nombre del postor"
+                          defaultValue={p.name}
+                          maxLength={40}
+                          onBlur={(e) => renombrarPostor(p, e.target)}
+                          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        />
+                        <button
+                          className={`${styles.btnNegro} ${styles.numero}`}
+                          onClick={() => ofertarPostor(p)}
+                          disabled={busy || status !== 'ACTIVA' || p.id === lotActual.leaderFloorBidderId}
+                        >
+                          {p.id === lotActual.leaderFloorBidderId ? 'Va ganando' : `Ofertar ${pesos(lotActual.minNextBid)}`}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className={styles.btnGris} onClick={agregarPostor} disabled={busy}>
+                    + Agregar postor
+                  </button>
+                </>
+              )}
 
               <h3>Pujas del lote</h3>
               {bids.length === 0 ? (
@@ -762,11 +769,11 @@ export default function PanelMartillero() {
                       <span className={styles.hora}>{hora(b.createdAt)}</span>
                       {b.voidedAt ? (
                         <span className={styles.hora}>Anulada</span>
-                      ) : (
+                      ) : conduce ? (
                         <button className={styles.btnChico} onClick={() => anularPuja(b)} disabled={busy}>
                           Anular
                         </button>
-                      )}
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -786,12 +793,12 @@ export default function PanelMartillero() {
               Estado: <strong>{status ? ESTADOS[status] : '...'}</strong>
             </p>
             <div className={styles.acciones}>
-              {status !== 'ACTIVA' && (
+              {conduce && status !== 'ACTIVA' && (
                 <button className={styles.btnNegro} onClick={() => cambiarEstado('ACTIVA')} disabled={busy}>
                   Abrir subasta
                 </button>
               )}
-              {status === 'ACTIVA' && (
+              {conduce && status === 'ACTIVA' && (
                 <button
                   className={styles.btnGris}
                   onClick={() => window.confirm('¿Finalizar la subasta? Ya no se van a poder hacer pujas.') && cambiarEstado('FINALIZADA')}
@@ -829,7 +836,7 @@ export default function PanelMartillero() {
                   <p className={styles.senalNo}>○ Conectando…</p>
                 )}
                 {emisor.error && <p className={styles.senalNo}>{emisor.error}</p>}
-                {emisor.estado === 'apagada' || emisor.estado === 'error' ? (
+                {!conduce ? null : emisor.estado === 'apagada' || emisor.estado === 'error' ? (
                   <button
                     className={styles.btnNegro}
                     onClick={() => {
@@ -868,10 +875,12 @@ export default function PanelMartillero() {
                   </div>
                 )}
                 {emisor.muteado && <p className={styles.senalNo}>Micrófono silenciado: la sala te ve pero no te escucha.</p>}
-                <p className={styles.nota}>
-                  Usa la cámara y el micrófono de este dispositivo. Dejá esta pestaña abierta mientras transmitís. Si
-                  la subasta está próxima, se abre sola al prender la cámara (desde 2 h antes del horario).
-                </p>
+                {conduce && (
+                  <p className={styles.nota}>
+                    Usa la cámara y el micrófono de este dispositivo. Dejá esta pestaña abierta mientras transmitís. Si
+                    la subasta está próxima, se abre sola al prender la cámara (desde 2 h antes del horario).
+                  </p>
+                )}
               </>
             ) : (
               <div className={styles.preview}>
@@ -1121,11 +1130,11 @@ export default function PanelMartillero() {
                   <tr key={l.id} className={enRemate ? styles.filaActual : ''}>
                     <td>{numeroLote(l)}</td>
                     <td>{l.title}</td>
-                    <td>{pesos(l.startingPrice)}</td>
-                    <td>{pesos(l.currentPrice)}</td>
+                    <td>{Number(l.startingPrice) ? pesos(l.startingPrice) : 'Sin base'}</td>
+                    <td>{Number(l.currentPrice) ? pesos(l.currentPrice) : '—'}</td>
                     <td>{l.sold ? 'Vendido' : enRemate ? 'En remate' : 'Pendiente'}</td>
                     <td>
-                      {!l.sold && !enRemate && (
+                      {conduce && !l.sold && !enRemate && (
                         <button className={styles.btnChico} onClick={() => ponerEnRemate(l.id)} disabled={busy}>
                           Poner en remate
                         </button>

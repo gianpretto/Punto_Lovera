@@ -113,6 +113,13 @@
       "when": 1796785393784,
       "tag": "0015_lotes_vendido_at",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797890954133,
+      "tag": "0016_archivar_subastas",
+      "breakpoints": true
     }
   ]
 }

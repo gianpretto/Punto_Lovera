@@ -141,7 +141,7 @@ export default function ChatSala({
             {msg.privateUserId && <span className={styles.etiquetaPrivado}>{etiquetaPrivado(msg)}</span>}
             <span className={styles.mensajeUsuario}>
               {msg.user}
-              {msg.staff && <span className={styles.insigniaStaff}>Martillero</span>}
+              {msg.staff && <span className={styles.insigniaStaff}>{msg.moderador ? 'Moderador' : 'Martillero'}</span>}
             </span>
             <span className={styles.mensajeTexto}>
               {msg.text}
