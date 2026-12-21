@@ -13,9 +13,11 @@ interface Props {
   placeholder: ReactNode;
   /** El propio martillero viéndose: siempre sin sonido (si no, se acopla) */
   vistaPrevia?: boolean;
+  /** El martillero silenció su micrófono: se avisa sobre el video */
+  martilleroSilenciado?: boolean;
 }
 
-export default function CamaraVivo({ stream, placeholder, vistaPrevia = false }: Props) {
+export default function CamaraVivo({ stream, placeholder, vistaPrevia = false, martilleroSilenciado = false }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const [silenciado, setSilenciado] = useState(vistaPrevia);
   // El navegador bloqueó el sonido al arrancar: botón grande para activarlo
@@ -83,6 +85,11 @@ export default function CamaraVivo({ stream, placeholder, vistaPrevia = false }:
     >
       <video ref={video} className={styles.video} playsInline autoPlay muted={silenciado} hidden={!stream} />
       {!stream && placeholder}
+      {stream && martilleroSilenciado && (
+        <p className={styles.silenciado} role="status">
+          Martillero silenciado
+        </p>
+      )}
       {stream && !vistaPrevia && (
         <div className={styles.volumen}>
           <button

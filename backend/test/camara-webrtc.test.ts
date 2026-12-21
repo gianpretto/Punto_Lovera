@@ -41,11 +41,17 @@ describe('Cámara en vivo por WebRTC', () => {
     // Debajo de la cámara se muestra quién transmite
     expect((await usuario.waitFor('cam:on')).nombre).toBeTruthy();
 
+    // Silencia el micrófono: la sala se entera (un espectador no puede)
+    usuario.emit('cam:mute', { auctionId, muteado: true });
+    await expect(martillero.waitFor('cam:mute', () => true, 300)).rejects.toThrow(/Timeout/);
+    martillero.emit('cam:mute', { auctionId, muteado: true });
+    expect((await usuario.waitFor('cam:mute')).muteado).toBe(true);
+
     // El que entra después también se entera
     const tarde = app.room({ token: U });
     tarde.emit('auction:join', { auctionId });
     expect((await tarde.waitFor('auction:state')).auction.cameraOn).toBe(true);
-    await tarde.waitFor('cam:on');
+    expect((await tarde.waitFor('cam:on')).muteado).toBe(true);
 
     usuario.emit('cam:watch', { auctionId });
     const { viewerId } = await martillero.waitFor('cam:viewer');

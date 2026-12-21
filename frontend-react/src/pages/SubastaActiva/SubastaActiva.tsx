@@ -659,7 +659,11 @@ export default function SubastaActiva() {
                   />
                 )
               ) : (
-                <CamaraVivo stream={camara.stream} placeholder={<CamaraApagada />} />
+                <CamaraVivo
+                  stream={camara.stream}
+                  placeholder={<CamaraApagada />}
+                  martilleroSilenciado={camara.muteado}
+                />
               )}
               <p className={styles.martilleros}>
                 {/* Con la cámara prendida: quién está transmitiendo */}

@@ -44,6 +44,36 @@ $rojo-error: #a32727;
   }
 }
 
+// Ojo para mostrar la contraseña, sobre la línea del campo
+.conOjo {
+  position: relative;
+
+  input {
+    padding-right: 44px;
+
+    // Edge trae su propio ojo
+    &::-ms-reveal {
+      display: none;
+    }
+  }
+}
+
+.ojo {
+  position: absolute;
+  top: -11px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
 .claro {
   color: t.$gris-oscuro;
 

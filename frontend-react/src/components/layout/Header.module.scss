@@ -3,6 +3,13 @@
 // Medidas del diseño: barra superior 35 px (#111111), barra principal 80 px
 // (#d5d9d8), contenido de 1280 px.
 
+// El menú completo no entra junto al logo grande y los botones hasta acá
+@mixin sin-nav {
+  @media (max-width: 1199px) {
+    @content;
+  }
+}
+
 .header {
   position: relative;
   z-index: 50;
@@ -151,12 +158,13 @@
 
 .nav {
   display: flex;
-  gap: 48px;
-  // en el diseño arranca 192 px después del logo (x 489) y no centrada
-  margin-left: clamp(24px, 13.3vw, 192px);
-  margin-right: auto;
+  gap: clamp(20px, 3vw, 48px);
+  // Centrado en el espacio libre entre el logo y los botones: con el logo más
+  // grande, el margen fijo del diseño (192 px) pisaba "Quiero comprar"
+  margin: 0 auto;
+  padding: 0 20px;
 
-  @include t.tablet {
+  @include sin-nav {
     display: none;
   }
 }
@@ -166,6 +174,7 @@
   line-height: 25px;
   color: t.$gris-oscuro;
   text-decoration: none;
+  white-space: nowrap;
 
   &:hover,
   &.activo {
@@ -179,7 +188,7 @@
   flex: none;
 
   // sin el nav (tablet) nadie los empuja a la derecha
-  @include t.tablet {
+  @include sin-nav {
     margin-left: auto;
   }
 
@@ -223,7 +232,7 @@
     transform: translateY(-7px) rotate(-45deg);
   }
 
-  @include t.tablet {
+  @include sin-nav {
     display: flex;
   }
 

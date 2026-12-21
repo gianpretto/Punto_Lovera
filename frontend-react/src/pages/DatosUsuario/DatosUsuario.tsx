@@ -222,7 +222,8 @@ export default function DatosUsuario() {
     setDirty(false);
     // Sin el celular verificado todavía no puede ofertar: se queda acá
     if (!celularVerificado) {
-      setSuccessMessage('Datos guardados. Falta verificar tu celular para poder ofertar.');
+      setSuccessMessage('Datos guardados.');
+      setErrorMessage('Falta verificar tu celular para poder ofertar.');
       return;
     }
     setSuccessMessage('Datos actualizados correctamente.');

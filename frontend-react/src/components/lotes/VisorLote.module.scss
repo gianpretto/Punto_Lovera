@@ -68,12 +68,15 @@
 .panel {
   display: grid;
   grid-template-columns: 3fr 2fr;
+  // La fila mide lo que el panel: sin esto una foto vertical la estiraba
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
   height: min(calc(100svh - 140px), 820px);
   background: t.$blanco;
 
   @include t.tablet {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
     height: auto;
   }
 }
@@ -82,7 +85,8 @@
   position: relative;
   min-width: 0;
   height: 100%;
-  background: t.$gris-medio;
+  overflow: hidden;
+  background: t.$negro;
 
   @include t.tablet {
     height: auto;
@@ -94,11 +98,15 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  // Entera, también las verticales
+  object-fit: contain;
 }
 
-// La foto se puede tocar para verla sola, grande
+// La foto se puede tocar para verla sola, grande. Absoluta: el alto lo pone
+// el recuadro, no la foto (una vertical estiraba todo hacia abajo)
 .fotoBoton {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;

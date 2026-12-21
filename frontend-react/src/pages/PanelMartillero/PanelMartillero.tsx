@@ -812,6 +812,7 @@ export default function PanelMartillero() {
                   <CamaraVivo
                     stream={emisor.local ?? camaraSala.stream}
                     vistaPrevia
+                    martilleroSilenciado={emisor.local ? emisor.muteado : camaraSala.muteado}
                     placeholder={<div className={styles.sinVideo}>Cámara apagada</div>}
                   />
                 </div>

@@ -21,7 +21,7 @@ import { broadcastRoomState } from '../services/realtime.service';
  *   ← 'cam:viewer' { auctionId, viewerId }   (alguien quiere mirar: mandarle una oferta)
  *   ← 'cam:viewer-left' { auctionId, viewerId }
  * Espectador (cualquiera que haya entrado a la sala):
- *   ← 'cam:on' { auctionId, iceServers, nombre } / 'cam:off' { auctionId }
+ *   ← 'cam:on' { auctionId, iceServers, nombre, muteado } / 'cam:mute' { auctionId, muteado } / 'cam:off' { auctionId }
  *   → 'cam:watch' { auctionId }
  * Los dos:
  *   → 'cam:signal' { to, description? | candidate? }  ← 'cam:signal' { from, ... }
@@ -33,6 +33,8 @@ import { broadcastRoomState } from '../services/realtime.service';
 const emisores = new Map<string, string>();
 /** Nombre de quien transmite (se muestra debajo de la cámara en la sala) */
 const nombres = new Map<string, string>();
+/** Subastas donde quien transmite silenció su micrófono (la sala lo avisa) */
+const silenciadas = new Set<string>();
 
 const sala = (auctionId: string) => `auction:${auctionId}`;
 
@@ -65,6 +67,7 @@ const configCamara = (auctionId: string) => ({
   auctionId,
   iceServers: env.video.iceServers,
   nombre: nombres.get(auctionId) ?? null,
+  muteado: silenciadas.has(auctionId),
 });
 
 export function registerCamaraHandlers(io: Server) {
@@ -73,6 +76,7 @@ export function registerCamaraHandlers(io: Server) {
   function cortar(auctionId: string) {
     emisores.delete(auctionId);
     nombres.delete(auctionId);
+    silenciadas.delete(auctionId);
     io.to(sala(auctionId)).emit('cam:off', { auctionId });
   }
 
@@ -108,6 +112,9 @@ export function registerCamaraHandlers(io: Server) {
         io.to(anterior).emit('cam:replaced', { auctionId });
       }
       emisores.set(auctionId, socket.id);
+      // Al reconectar puede venir ya silenciado
+      if (field(payload, 'muteado') === true) silenciadas.add(auctionId);
+      else silenciadas.delete(auctionId);
       try {
         const [u] = await db
           .select({ firstName: users.firstName, lastName: users.lastName })
@@ -134,6 +141,17 @@ export function registerCamaraHandlers(io: Server) {
     socket.on('cam:stop', (payload: Payload) => {
       const auctionId = str(field(payload, 'auctionId'));
       if (auctionId && emisores.get(auctionId) === socket.id) cortar(auctionId);
+    });
+
+    // El martillero silencia o activa su micrófono: la sala lo muestra
+    socket.on('cam:mute', (payload: Payload) => {
+      const auctionId = str(field(payload, 'auctionId'));
+      if (!auctionId || emisores.get(auctionId) !== socket.id) return;
+      const muteado = field(payload, 'muteado') === true;
+      if (muteado === silenciadas.has(auctionId)) return;
+      if (muteado) silenciadas.add(auctionId);
+      else silenciadas.delete(auctionId);
+      socket.to(sala(auctionId)).emit('cam:mute', { auctionId, muteado });
     });
 
     socket.on('cam:watch', (payload: Payload) => {
