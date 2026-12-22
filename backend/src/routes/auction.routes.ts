@@ -54,6 +54,7 @@ router.post(
 // Controles en vivo del martillero y moderación de la sala
 router.patch('/:id/lotes/:lotId/vivo', ...conduce, martilleroController.updateLiveLot);
 router.post('/:id/pujas/:bidId/anular', ...conduce, martilleroController.voidBid);
+router.post('/:id/conteo', ...conduce, martilleroController.count);
 router.post('/:id/siguiente-lote', ...conduce, martilleroController.nextLot);
 router.post('/:id/lote-anterior', ...conduce, martilleroController.previousLot);
 router.get('/:id/postores-sala', ...conduce, martilleroController.listFloorBidders);

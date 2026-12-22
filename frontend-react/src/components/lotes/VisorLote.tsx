@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BotonFlecha from './BotonFlecha';
+import FotoZoom from './FotoZoom';
 import TextoFormato from '../ui/TextoFormato';
 import type { LoteCatalogo } from './lote';
 import styles from './VisorLote.module.scss';
@@ -176,10 +177,11 @@ export default function VisorLote({ lote, fotoInicial = 0, onCerrar }: Props) {
           aria-modal="true"
           aria-label={`Foto ${foto + 1} de ${total} de ${lote.titulo}`}
         >
-          <img
+          <FotoZoom
+            key={foto}
             src={lote.imagenes[foto]}
             alt={varias ? `${lote.titulo}, foto ${foto + 1} de ${total}` : lote.titulo}
-            onClick={(e) => e.stopPropagation()}
+            onFondo={() => setSoloFoto(false)}
           />
           <button type="button" className={styles.soloFotoCerrar} onClick={() => setSoloFoto(false)}>
             CERRAR ✕

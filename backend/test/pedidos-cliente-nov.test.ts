@@ -214,7 +214,7 @@ describe('Controles del martillero en vivo', () => {
     expect(inc.data.lot).toMatchObject({ bidIncrement: 25000, minNextBid: base.currentPrice + 75_000, minNextBidManual: false });
   });
 
-  it('anular la oferta ganadora vuelve a la anterior (o al precio base sin ganador)', async () => {
+  it('anular la oferta ganadora vuelve a la anterior (o a cero sin ganador)', async () => {
     const base = await estado();
     const id2 = await userIdOf(U2);
     expect((await bid(lot.id, base.minNextBid, U2)).status).toBe(201);
@@ -228,7 +228,7 @@ describe('Controles del martillero en vivo', () => {
 
     const deU1 = pujas.find((b: { userId: string }) => b.userId !== id2);
     const sinNadie = await app.api('POST', `/subastas/${auctionId}/pujas/${deU1.id}/anular`, null, A);
-    expect(sinNadie.data.lot).toMatchObject({ currentPrice: Number(lot.startingPrice), leaderId: null });
+    expect(sinNadie.data.lot).toMatchObject({ currentPrice: null, minNextBid: 25_000, leaderId: null });
     expect((await me(U1)).heldCredit).toBe(0);
   });
 

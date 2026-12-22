@@ -91,3 +91,10 @@
   font-weight: 600;
   pointer-events: none;
 }
+
+// Imagen apagada: tapa el video (el sonido sigue)
+.sinImagen {
+  position: absolute;
+  inset: 0;
+  background: #000;
+}

@@ -7,7 +7,7 @@ import { API_URL } from './api';
 // el socket solo sirve para presentarlos. Demora típica 0,2–0,4 s.
 
 type Senal = { from: string; description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
-type ConfigCamara = { auctionId: string; iceServers: RTCIceServer[]; nombre?: string | null; muteado?: boolean };
+type ConfigCamara = { auctionId: string; iceServers: RTCIceServer[]; nombre?: string | null; muteado?: boolean; sinImagen?: boolean };
 
 // Calidad pensada para un recuadro chico y ~30 espectadores en P2P: el
 // martillero sube una copia por espectador (≈ 0,6 Mbps cada una)
@@ -37,6 +37,8 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
   const [nombre, setNombre] = useState<string | null>(null);
   /** El martillero silenció su micrófono */
   const [muteado, setMuteado] = useState(false);
+  /** El martillero apagó solo la imagen: se lo sigue escuchando */
+  const [sinImagen, setSinImagen] = useState(false);
 
   useEffect(() => {
     if (!socket || !auctionId) return;
@@ -68,6 +70,7 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
       setTransmitiendo(true);
       setNombre(c.nombre ?? null);
       setMuteado(Boolean(c.muteado));
+      setSinImagen(Boolean(c.sinImagen));
       pedir();
     };
     const onOff = (c: { auctionId: string }) => {
@@ -76,10 +79,14 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
       setTransmitiendo(false);
       setNombre(null);
       setMuteado(false);
+      setSinImagen(false);
       cerrar();
     };
     const onMute = (c: { auctionId: string; muteado: boolean }) => {
       if (c.auctionId === auctionId) setMuteado(c.muteado);
+    };
+    const onImagen = (c: { auctionId: string; sinImagen: boolean }) => {
+      if (c.auctionId === auctionId) setSinImagen(c.sinImagen);
     };
     const onSenal = async ({ from, description, candidate }: Senal) => {
       try {
@@ -115,6 +122,7 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
     socket.on('cam:on', onOn);
     socket.on('cam:off', onOff);
     socket.on('cam:mute', onMute);
+    socket.on('cam:image', onImagen);
     socket.on('cam:signal', onSenal);
     // Al reconectar el socket, cam:on vuelve a llegar con auction:join
     socket.on('disconnect', cerrar);
@@ -123,16 +131,18 @@ export function useCamaraEspectador(socket: Socket | null, auctionId: string | u
       socket.off('cam:on', onOn);
       socket.off('cam:off', onOff);
       socket.off('cam:mute', onMute);
+      socket.off('cam:image', onImagen);
       socket.off('cam:signal', onSenal);
       socket.off('disconnect', cerrar);
       cerrar();
       setTransmitiendo(false);
       setNombre(null);
       setMuteado(false);
+      setSinImagen(false);
     };
   }, [socket, auctionId]);
 
-  return { stream, transmitiendo, nombre, muteado };
+  return { stream, transmitiendo, nombre, muteado, sinImagen };
 }
 
 /**
@@ -179,6 +189,9 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
   const [muteado, setMuteado] = useState(false);
   // Para avisarle a la sala también cuando el socket se reconecta
   const muteadoRef = useRef(false);
+  /** Solo la imagen apagada (la sala sigue escuchando) */
+  const [sinImagen, setSinImagen] = useState(false);
+  const sinImagenRef = useRef(false);
   const socketRef = useRef<Socket | null>(null);
   const conexiones = useRef(new Map<string, RTCPeerConnection>());
 
@@ -195,6 +208,8 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
     setEspectadores(0);
     setMuteado(false);
     muteadoRef.current = false;
+    setSinImagen(false);
+    sinImagenRef.current = false;
     setLocal((s) => {
       s?.getTracks().forEach((t) => t.stop());
       return null;
@@ -226,7 +241,7 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
 
     socket.on('connect', () => socket.emit('auction:join', { auctionId }));
     // Ya adentro de la sala: empieza a transmitir (también al reconectar)
-    socket.on('auction:state', () => socket.emit('cam:start', { auctionId, muteado: muteadoRef.current }));
+    socket.on('auction:state', () => socket.emit('cam:start', { auctionId, muteado: muteadoRef.current, sinImagen: sinImagenRef.current }));
     socket.on('cam:started', (c: ConfigCamara) => {
       ice = c.iceServers;
       setEstado('en-vivo');
@@ -312,5 +327,17 @@ export function useCamaraEmisor(auctionId: string | undefined, token: string | n
     if (auctionId) socketRef.current?.emit('cam:mute', { auctionId, muteado: ahora });
   }, [auctionId, local, muteado]);
 
-  return { estado, error, local, espectadores, muteado, prender, apagar, alternarMicrofono };
+  /**
+   * Apaga o prende solo la imagen, al instante: la pista queda en negro (no
+   * sale ningún cuadro de la cámara) y el sonido y las conexiones siguen.
+   */
+  const alternarImagen = useCallback(() => {
+    const ahora = !sinImagen;
+    local?.getVideoTracks().forEach((t) => (t.enabled = !ahora));
+    setSinImagen(ahora);
+    sinImagenRef.current = ahora;
+    if (auctionId) socketRef.current?.emit('cam:image', { auctionId, sinImagen: ahora });
+  }, [auctionId, local, sinImagen]);
+
+  return { estado, error, local, espectadores, muteado, sinImagen, prender, apagar, alternarMicrofono, alternarImagen };
 }

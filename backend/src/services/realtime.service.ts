@@ -266,6 +266,49 @@ function lotPayload(lot: CurrentLot, staff: boolean) {
   };
 }
 
+// ---------- Conteo del martillero (3, 2, 1) ----------
+
+export type Conteo = 1 | 2 | 3;
+
+// Lo lleva el martillero a mano, paso por paso: acá no hay ningún tiempo. En
+// memoria (una réplica, como la cámara). Vale para la oferta que va ganando:
+// si entra otra oferta, se anula o cambia el lote, la clave ya no coincide y
+// el conteo se cae solo.
+const conteos = new Map<string, { clave: string; valor: Conteo }>();
+
+const claveConteo = (lot: CurrentLot) =>
+  [lot.id, Number(lot.currentPrice), lot.leaderId, lot.leaderFloorBidderId].join('|');
+
+function conteoVigente(auctionId: string, lot: CurrentLot): Conteo | null {
+  const c = conteos.get(auctionId);
+  return c && c.clave === claveConteo(lot) ? c.valor : null;
+}
+
+/** Avanza el conteo (3 → 2 → 1) o lo cancela (null) y lo muestra en la sala. */
+export async function setConteo(auctionId: string, valor: Conteo | null) {
+  const [auction] = await db.select({ status: auctions.status }).from(auctions).where(eq(auctions.id, auctionId));
+  if (!auction) throw Errors.notFound('Subasta');
+  const lot = await auctionService.getCurrentLot(auctionId);
+  if (!lot) throw Errors.badRequest('No quedan lotes sin adjudicar');
+
+  if (valor === null) conteos.delete(auctionId);
+  else {
+    if (auction.status !== 'ACTIVA') throw Errors.badRequest('La subasta no está abierta');
+    if (valor !== 3 && conteoVigente(auctionId, lot) !== valor + 1) {
+      throw Errors.badRequest('Entró una oferta o cambió el lote: el conteo arranca de nuevo');
+    }
+    conteos.set(auctionId, { clave: claveConteo(lot), valor });
+  }
+  const hayGanador = Boolean(lot.leaderId || lot.leaderFloorBidderId);
+  getIo()?.to(`auction:${auctionId}`).emit('lot:count', {
+    lotId: lot.id,
+    // Sobre qué oferta se cuenta: si a la sala ya le llegó otra, lo ignora
+    precio: hayGanador ? Number(lot.currentPrice) : null,
+    conteo: valor,
+  });
+  return { conteo: valor };
+}
+
 const ADJUDICADOS_MAX = 5;
 
 /**
@@ -337,6 +380,8 @@ export async function getRoomState(auctionId: string, staff = false) {
       martillero: auction.createdBy ? `${auction.createdBy.firstName} ${auction.createdBy.lastName}` : null,
     },
     lot: lot ? lotPayload(lot, staff) : null,
+    // 3, 2 o 1 si el martillero está bajando el martillo
+    conteo: lot ? conteoVigente(auctionId, lot) : null,
     adjudicados: await getAdjudicados(auctionId),
   };
 }
@@ -362,8 +407,8 @@ export async function setCurrentLotAndBroadcast(auctionId: string, lotId: string
  * Cierra el lote (adjudica al mejor postor), avisa a la sala con
  * 'lot:sold' y avanza solo al siguiente lote sin vender ('lot:change').
  */
-export async function closeLotAndBroadcast(lotId: string) {
-  const purchase = await purchaseService.closeLotAndCreatePurchase(lotId);
+export async function closeLotAndBroadcast(lotId: string, montoEsperado?: number) {
+  const purchase = await purchaseService.closeLotAndCreatePurchase(lotId, montoEsperado);
   const lot = await db.query.lots.findFirst({ where: (l, { eq }) => eq(l.id, lotId) });
   if (!lot) return purchase;
 

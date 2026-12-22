@@ -80,7 +80,7 @@ describe('Lotes y fotos', () => {
   let lotId: string;
   let images: { id: string; url: string }[];
 
-  it('crea un lote con el precio actual igual al precio base', async () => {
+  it('crea un lote: el precio actual arranca en cero aunque tenga base', async () => {
     const res = await app.api(
       'POST',
       `/subastas/${auctionId}/lotes`,
@@ -88,7 +88,7 @@ describe('Lotes y fotos', () => {
       A
     );
     expect(res.status).toBe(201);
-    expect(Number(res.data.lot.currentPrice)).toBe(200000);
+    expect(Number(res.data.lot.currentPrice)).toBe(0);
     lotId = res.data.lot.id;
   });
 
@@ -129,11 +129,11 @@ describe('Lotes y fotos', () => {
     expect((await app.api('DELETE', `/subastas/${otra}/lotes/${lotId}`, null, A)).status).toBe(404);
   });
 
-  it('sin ofertas, cambiar el precio base mueve también el precio actual', async () => {
+  it('sin ofertas, cambiar el precio base no mueve el precio actual', async () => {
     const res = await app.api('PATCH', `/subastas/${auctionId}/lotes/${lotId}`, { startingPrice: 180000 }, A);
     expect(res.status).toBe(200);
     expect(Number(res.data.lot.startingPrice)).toBe(180000);
-    expect(Number(res.data.lot.currentPrice)).toBe(180000);
+    expect(Number(res.data.lot.currentPrice)).toBe(0);
   });
 });
 

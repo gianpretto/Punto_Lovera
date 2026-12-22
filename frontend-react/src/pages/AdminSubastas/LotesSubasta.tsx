@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { api, ApiError, uploadUrl } from '../../services/api';
 import panel from '../PanelMartillero/PanelMartillero.module.scss';
 import * as v from '../../services/validaciones';
@@ -209,18 +209,63 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
   }, []);
 
   // B / I: envuelve lo seleccionado con **...** / *...* (sin selección, deja
-  // las marcas con el cursor en el medio). Se muestra con TextoFormato.
+  // las marcas con el cursor en el medio). Con varios renglones marca cada uno,
+  // sin tocar el "- " de las listas. Se muestra con TextoFormato.
+  const cambiarDescripcion = (nuevo: string, ini: number, fin: number) => {
+    if (nuevo.length > v.LARGOS.descripcion) return;
+    setDescription(nuevo);
+    requestAnimationFrame(() => {
+      descripcionRef.current?.focus();
+      descripcionRef.current?.setSelectionRange(ini, fin);
+    });
+  };
+
   const marcar = (marca: string) => {
     const ta = descripcionRef.current;
     if (!ta) return;
     const { selectionStart: ini, selectionEnd: fin } = ta;
-    const nuevo = description.slice(0, ini) + marca + description.slice(ini, fin) + marca + description.slice(fin);
-    if (nuevo.length > v.LARGOS.descripcion) return;
-    setDescription(nuevo);
-    requestAnimationFrame(() => {
-      ta.focus();
-      ta.setSelectionRange(ini + marca.length, fin + marca.length);
-    });
+    const antes = description.slice(0, ini);
+    const despues = description.slice(fin);
+    if (ini === fin) {
+      cambiarDescripcion(antes + marca + marca + despues, ini + marca.length, ini + marca.length);
+      return;
+    }
+    const marcado = description
+      .slice(ini, fin)
+      .split('\n')
+      .map((r) => r.replace(/^(\s*(?:- )?\s*)(.*?)(\s*)$/, (_, a, texto, b) => (texto ? a + marca + texto + marca + b : a + b)))
+      .join('\n');
+    cambiarDescripcion(antes + marcado + despues, ini, ini + marcado.length);
+  };
+
+  // Lista: pone "- " en los renglones seleccionados, o lo saca si ya lo tienen
+  const enlistar = () => {
+    const ta = descripcionRef.current;
+    if (!ta) return;
+    const { selectionStart, selectionEnd } = ta;
+    const ini = description.slice(0, selectionStart).lastIndexOf('\n') + 1;
+    const corte = description.indexOf('\n', selectionEnd);
+    const fin = corte === -1 ? description.length : corte;
+    const renglones = description.slice(ini, fin).split('\n');
+    const conTexto = renglones.filter((r) => r.trim());
+    const sacar = conTexto.length > 0 && conTexto.every((r) => r.startsWith('- '));
+    const nuevos = renglones
+      .map((r) => (sacar ? r.replace(/^- /, '') : r.startsWith('- ') || (!r.trim() && renglones.length > 1) ? r : `- ${r}`))
+      .join('\n');
+    const hasta = ini + nuevos.length;
+    cambiarDescripcion(description.slice(0, ini) + nuevos + description.slice(fin), renglones.length > 1 ? ini : hasta, hasta);
+  };
+
+  // Enter en una lista sigue con otro ítem; en un ítem vacío, la termina
+  const teclaDescripcion = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+    const { selectionStart: ini, selectionEnd: fin } = e.currentTarget;
+    const inicio = description.slice(0, ini).lastIndexOf('\n') + 1;
+    const renglon = description.slice(inicio, ini);
+    if (ini !== fin || !renglon.startsWith('- ')) return;
+    e.preventDefault();
+    if (renglon.trim() === '-') cambiarDescripcion(description.slice(0, inicio) + description.slice(ini), inicio, inicio);
+    else cambiarDescripcion(`${description.slice(0, ini)}\n- ${description.slice(ini)}`, ini + 3, ini + 3);
   };
 
   const precioBloqueado = lote ? tieneOfertas(lote) : false;
@@ -356,6 +401,11 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
               <button type="button" onClick={() => marcar('*')} title="Cursiva (*texto*)" aria-label="Cursiva">
                 <em>I</em>
               </button>
+              <button type="button" onClick={enlistar} title="Lista (- texto)" aria-label="Lista">
+                <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true">
+                  <path d="M0 2h2M0 7h2M0 12h2M5 2h11M5 7h11M5 12h11" stroke="currentColor" strokeWidth="2" />
+                </svg>
+              </button>
             </span>
           </span>
           <textarea
@@ -364,7 +414,8 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             className={panel.input}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            rows={3}
+            onKeyDown={teclaDescripcion}
+            rows={5}
             maxLength={v.LARGOS.descripcion}
           />
         </div>
@@ -384,7 +435,7 @@ function LoteEditor({ auctionId, lote, siguienteNumero, onCerrar, onCreado, onCh
             <span className={styles.ayuda}>No se puede cambiar: el lote ya tiene ofertas.</span>
           ) : (
             <span className={styles.ayuda}>
-              El público ve "SIN BASE". En la sala, la primera oferta mínima es este precio (vacío: el incremento).
+              Solo lo ven ustedes. Las ofertas arrancan en cero: la primera oferta mínima es el incremento.
             </span>
           )}
         </label>

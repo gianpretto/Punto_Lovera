@@ -54,6 +54,8 @@ export interface RoomState {
   };
   /** null = ya no quedan lotes sin vender */
   lot: RoomLot | null;
+  /** El martillero está bajando el martillo: 3, 2 o 1 (a mano) */
+  conteo?: number | null;
   /** Últimos 5 adjudicados, el más reciente primero (llega con cada lot:change) */
   adjudicados?: Adjudicado[];
 }
@@ -221,6 +223,8 @@ export function useAuctionRoom(
         prev?.lot && prev.lot.id === b.lotId
           ? {
               ...prev,
+              // Otra oferta: el conteo del martillero se corta
+              conteo: null,
               lot: {
                 ...prev.lot,
                 currentPrice: b.currentPrice,
@@ -231,6 +235,16 @@ export function useAuctionRoom(
             }
           : prev
       );
+    });
+
+    // Conteo del martillero. Si ya llegó otra oferta, ese conteo no vale
+    socket.on('lot:count', (c: { lotId: string; precio: number | null; conteo: number | null }) => {
+      setState((prev) => {
+        if (!prev?.lot || prev.lot.id !== c.lotId) return prev;
+        const { leaderId, leaderFloorBidderId, currentPrice } = prev.lot;
+        const precio = leaderId || leaderFloorBidderId ? currentPrice : null;
+        return { ...prev, conteo: precio === c.precio ? c.conteo : null };
+      });
     });
 
     socket.on('lot:sold', ({ amount, winner }: { lotId: string; amount: number; winner: string }) => {

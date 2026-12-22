@@ -56,7 +56,7 @@ describe('Postores de sala', () => {
 
     const res = await app.api('POST', `/subastas/${auctionId}/postores-sala/${pedro}/ofertar`, {}, A);
     expect(res.status).toBe(201);
-    const base = Number(lot1.startingPrice);
+    const base = Number(lot1.bidIncrement);
     expect(res.data.lot.currentPrice).toBe(base);
     expect(res.data.lot.leaderFloorBidderId).toBe(pedro);
     expect(res.data.lot.leaderId).toBeNull();
@@ -77,7 +77,7 @@ describe('Postores de sala', () => {
   });
 
   it('un usuario supera a Pedro, Juan lo supera, y anular la de Juan vuelve al usuario', async () => {
-    const minima = Number(lot1.startingPrice) + Number(lot1.bidIncrement);
+    const minima = 2 * Number(lot1.bidIncrement);
     const puja = await app.api('POST', `/subastas/${auctionId}/lotes/${lot1.id}/pujas`, { amount: minima }, U);
     expect(puja.status).toBe(201);
 

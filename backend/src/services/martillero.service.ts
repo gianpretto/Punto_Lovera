@@ -61,7 +61,7 @@ export async function updateLiveLot(auctionId: string, lotId: string, changes: L
 
 /**
  * Anula una oferta. Si era la que iba ganando, el lote vuelve a la mejor
- * oferta que queda sin anular (o al precio base, sin ganador).
+ * oferta que queda sin anular (o a cero, sin ganador).
  */
 export async function voidBid(auctionId: string, bidId: string, reviewerId: string) {
   const [bid] = await db.select().from(bids).where(eq(bids.id, bidId));
@@ -88,7 +88,7 @@ export async function voidBid(auctionId: string, bidId: string, reviewerId: stri
       await tx
         .update(lots)
         .set({
-          currentPrice: best ? best.amount : lot.startingPrice,
+          currentPrice: best ? best.amount : '0',
           leaderId: best && !best.floorBidderId ? best.userId : null,
           leaderFloorBidderId: best?.floorBidderId ?? null,
           nextMinBid: null,

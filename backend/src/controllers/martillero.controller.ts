@@ -11,6 +11,7 @@ import {
   sendChatMessage,
   notifySanction,
   placeFloorBidAndBroadcast,
+  setConteo,
   setCurrentLotAndBroadcast,
 } from '../services/realtime.service';
 
@@ -69,6 +70,14 @@ export const voidBid = asyncHandler(async (req: Request, res: Response) => {
   const bidId = uuidParam(req, 'bidId', 'Oferta');
   const { lotId } = await martilleroService.voidBid(auctionId, bidId, req.user!.userId);
   res.json(await broadcastBidVoided(auctionId, bidId, lotId));
+});
+
+// POST /subastas/:id/conteo { valor: 3 | 2 | 1 | null } — bajar el martillo, a mano
+const conteoSchema = z.object({ valor: z.union([z.literal(3), z.literal(2), z.literal(1), z.null()]) });
+export const count = asyncHandler(async (req: Request, res: Response) => {
+  const auctionId = uuidParam(req, 'id', 'Subasta');
+  const { valor } = conteoSchema.parse(req.body);
+  res.json(await setConteo(auctionId, valor));
 });
 
 // POST /subastas/:id/siguiente-lote y /lote-anterior

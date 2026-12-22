@@ -12,10 +12,15 @@ function generateReference() {
 }
 
 /** Cierra un lote: lo marca vendido y genera el registro de compra para el mejor postor. */
-export async function closeLotAndCreatePurchase(lotId: string) {
+export async function closeLotAndCreatePurchase(lotId: string, montoEsperado?: number) {
   const [lot] = await db.select().from(lots).where(eq(lots.id, lotId));
   if (!lot) throw Errors.notFound('Lote');
   if (lot.sold) throw Errors.badRequest('Este lote ya fue cerrado');
+  // Entró una oferta mientras el martillero confirmaba: no se adjudica a
+  // alguien distinto del que vio en pantalla
+  if (montoEsperado !== undefined && Number(lot.currentPrice) !== montoEsperado) {
+    throw Errors.badRequest('Entró otra oferta justo antes: el lote no se adjudicó. Fijate quién va ganando ahora.');
+  }
 
   // Va ganando un postor de sala: el lote queda vendido en sala, sin compra
   // en la plataforma ni crédito que descontar

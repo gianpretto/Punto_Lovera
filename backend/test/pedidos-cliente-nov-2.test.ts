@@ -76,13 +76,13 @@ describe('Precio base interno ("sin base")', () => {
     expect((await app.api('GET', `/subastas/${id}/lotes/${lote.id}`)).data.lot).not.toHaveProperty('startingPrice');
     expect(Number((await app.api('GET', `/subastas/${id}`, null, A)).data.auction.lots[0].startingPrice)).toBe(250000);
 
-    // La primera oferta mínima es la base
+    // La base es interna: la primera oferta mínima es el incremento
     await app.api('PATCH', `/subastas/${id}`, { status: 'ACTIVA' }, A);
-    expect((await app.api('POST', `/subastas/${id}/lotes/${lote.id}/pujas`, { amount: 249999 }, U2)).status).toBe(400);
-    expect((await app.api('POST', `/subastas/${id}/lotes/${lote.id}/pujas`, { amount: 250000 }, U2)).status).toBe(201);
+    expect((await app.api('POST', `/subastas/${id}/lotes/${lote.id}/pujas`, { amount: 9999 }, U2)).status).toBe(400);
+    expect((await app.api('POST', `/subastas/${id}/lotes/${lote.id}/pujas`, { amount: 10000 }, U2)).status).toBe(201);
     // Con ofertas el precio ya es público (la base no)
     const despues = (await app.api('GET', `/subastas/${id}`)).data.auction.lots[0];
-    expect(Number(despues.currentPrice)).toBe(250000);
+    expect(Number(despues.currentPrice)).toBe(10000);
     expect(despues).not.toHaveProperty('startingPrice');
     await app.api('PATCH', `/subastas/${id}`, { status: 'FINALIZADA' }, A);
   });

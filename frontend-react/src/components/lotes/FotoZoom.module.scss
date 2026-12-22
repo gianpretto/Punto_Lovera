@@ -1,0 +1,65 @@
+@use '../../styles/tokens' as t;
+
+.caja {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  // El pellizco y el arrastre los maneja el componente, no el navegador
+  touch-action: none;
+  user-select: none;
+
+  img {
+    display: block;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100svh - 32px);
+    object-fit: contain;
+    cursor: zoom-in;
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+.conZoom,
+.conZoom img {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.botones {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  gap: 8px;
+
+  button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: t.$blanco;
+    color: t.$verde;
+    font-family: t.$font-texto;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    &:focus-visible {
+      outline: 3px solid t.$verde;
+      outline-offset: 2px;
+    }
+  }
+}

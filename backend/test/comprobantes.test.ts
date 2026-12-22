@@ -136,8 +136,8 @@ describe('Ofertas en curso', () => {
     const lot = (await app.api('GET', `/subastas/${auctionId}`, null, A)).data.auction.lots.find((l: { sold: boolean }) => !l.sold);
     await app.api('PATCH', `/subastas/${auctionId}/lote-actual`, { lotId: lot.id }, A);
 
-    // Primera oferta: alcanza con la base (o más si ya había ofertas)
-    const amount = Number(lot.currentPrice) + (lot.leaderId ? Number(lot.bidIncrement) : 0);
+    // Precio actual (cero si no hay ofertas) + incremento
+    const amount = Number(lot.currentPrice) + Number(lot.bidIncrement);
     expect((await app.api('POST', `/subastas/${auctionId}/lotes/${lot.id}/pujas`, { amount }, U)).status).toBe(201);
 
     const offers = (await app.api('GET', '/compras/ofertas', null, U)).data.offers;

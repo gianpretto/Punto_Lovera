@@ -172,10 +172,8 @@ export default function SubastaActiva() {
   // arranca de la oferta mínima del lote nuevo
   const minimaRef = useRef(minNextBid);
   useEffect(() => {
-    minimaRef.current = minNextBid;
-  });
-  useEffect(() => {
-    setCurrentBid(minimaRef.current);
+    setCurrentBid(minNextBid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, lot?.id]);
 
   // Otro remate: sin avisos ni "te superaron" del anterior
@@ -185,9 +183,12 @@ export default function SubastaActiva() {
   }, [id]);
 
   // Si alguien pujó y la oferta que estaba armando quedó por debajo del
-  // mínimo, la subimos al mínimo nuevo
+  // mínimo, la subimos al mínimo nuevo. Si no la había tocado (estaba en el
+  // mínimo), sigue al mínimo aunque baje (el martillero cambia el incremento)
   useEffect(() => {
-    setCurrentBid((v) => (v < minNextBid ? minNextBid : v));
+    const anterior = minimaRef.current;
+    minimaRef.current = minNextBid;
+    setCurrentBid((v) => (v < minNextBid || v === anterior ? minNextBid : v));
   }, [minNextBid]);
 
   // Cambió el precio: el error de puja anterior (p. ej. "la oferta mínima
@@ -604,6 +605,12 @@ export default function SubastaActiva() {
               />
             )}
 
+              {lot && state?.conteo != null && (
+                <p key={state.conteo} className={styles.conteo} role="status">
+                  {state.conteo}
+                </p>
+              )}
+
               {adjudicacion && adjudicacionVisible === adjudicacion.clave && (
                 <p className={styles.adjudicado} role="status">
                   <img
@@ -663,6 +670,7 @@ export default function SubastaActiva() {
                   stream={camara.stream}
                   placeholder={<CamaraApagada />}
                   martilleroSilenciado={camara.muteado}
+                  sinImagen={camara.sinImagen}
                 />
               )}
               <p className={styles.martilleros}>

@@ -88,7 +88,7 @@ interface AuthedSocket extends Socket {
  *
  * El servidor emite a la sala: 'auction:state' (al entrar), 'chat:history',
  * 'bid:new', 'chat:message', 'lot:change' (otro lote en remate) y
- * 'lot:sold' (lote adjudicado), 'bid:voided' (el martillero anuló una
+ * 'lot:sold' (lote adjudicado), 'lot:count' (conteo 3, 2, 1 del martillero), 'bid:voided' (el martillero anuló una
  * oferta); al usuario sancionado 'auction:sanction'; y al socket que falla: 'bid:error',
  * 'chat:error', 'auction:error'.
  *

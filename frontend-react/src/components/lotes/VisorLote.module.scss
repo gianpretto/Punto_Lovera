@@ -142,17 +142,10 @@
   align-items: center;
   justify-content: center;
   background: rgba(0, 0, 0, 0.95);
-  cursor: zoom-out;
-
-  img {
-    max-width: calc(100vw - 32px);
-    max-height: calc(100svh - 32px);
-    object-fit: contain;
-    cursor: default;
-  }
 }
 
 .soloFotoCerrar {
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
   position: absolute;
   top: 16px;
   right: 20px;
@@ -167,6 +160,7 @@
 }
 
 .soloFotoContador {
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
   position: absolute;
   bottom: 16px;
   left: 0;
@@ -175,6 +169,8 @@
   color: t.$blanco;
   text-align: center;
   font-weight: 700;
+  // No tapa el arrastre de la foto
+  pointer-events: none;
 }
 
 .sinFotos {

@@ -120,6 +120,13 @@
       "when": 1797890954133,
       "tag": "0016_archivar_subastas",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797899257803,
+      "tag": "0017_ofertas_desde_cero",
+      "breakpoints": true
     }
   ]
 }

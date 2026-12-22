@@ -21,7 +21,8 @@ import { broadcastRoomState } from '../services/realtime.service';
  *   ← 'cam:viewer' { auctionId, viewerId }   (alguien quiere mirar: mandarle una oferta)
  *   ← 'cam:viewer-left' { auctionId, viewerId }
  * Espectador (cualquiera que haya entrado a la sala):
- *   ← 'cam:on' { auctionId, iceServers, nombre, muteado } / 'cam:mute' { auctionId, muteado } / 'cam:off' { auctionId }
+ *   ← 'cam:on' { auctionId, iceServers, nombre, muteado, sinImagen } / 'cam:mute' { auctionId, muteado }
+ *     / 'cam:image' { auctionId, sinImagen } / 'cam:off' { auctionId }
  *   → 'cam:watch' { auctionId }
  * Los dos:
  *   → 'cam:signal' { to, description? | candidate? }  ← 'cam:signal' { from, ... }
@@ -35,6 +36,8 @@ const emisores = new Map<string, string>();
 const nombres = new Map<string, string>();
 /** Subastas donde quien transmite silenció su micrófono (la sala lo avisa) */
 const silenciadas = new Set<string>();
+/** Subastas donde quien transmite apagó solo la imagen (el sonido sigue) */
+const sinImagen = new Set<string>();
 
 const sala = (auctionId: string) => `auction:${auctionId}`;
 
@@ -68,6 +71,7 @@ const configCamara = (auctionId: string) => ({
   iceServers: env.video.iceServers,
   nombre: nombres.get(auctionId) ?? null,
   muteado: silenciadas.has(auctionId),
+  sinImagen: sinImagen.has(auctionId),
 });
 
 export function registerCamaraHandlers(io: Server) {
@@ -77,6 +81,7 @@ export function registerCamaraHandlers(io: Server) {
     emisores.delete(auctionId);
     nombres.delete(auctionId);
     silenciadas.delete(auctionId);
+    sinImagen.delete(auctionId);
     io.to(sala(auctionId)).emit('cam:off', { auctionId });
   }
 
@@ -115,6 +120,8 @@ export function registerCamaraHandlers(io: Server) {
       // Al reconectar puede venir ya silenciado
       if (field(payload, 'muteado') === true) silenciadas.add(auctionId);
       else silenciadas.delete(auctionId);
+      if (field(payload, 'sinImagen') === true) sinImagen.add(auctionId);
+      else sinImagen.delete(auctionId);
       try {
         const [u] = await db
           .select({ firstName: users.firstName, lastName: users.lastName })
@@ -152,6 +159,17 @@ export function registerCamaraHandlers(io: Server) {
       if (muteado) silenciadas.add(auctionId);
       else silenciadas.delete(auctionId);
       socket.to(sala(auctionId)).emit('cam:mute', { auctionId, muteado });
+    });
+
+    // Apaga o prende solo la imagen: el sonido y las conexiones siguen
+    socket.on('cam:image', (payload: Payload) => {
+      const auctionId = str(field(payload, 'auctionId'));
+      if (!auctionId || emisores.get(auctionId) !== socket.id) return;
+      const apagada = field(payload, 'sinImagen') === true;
+      if (apagada === sinImagen.has(auctionId)) return;
+      if (apagada) sinImagen.add(auctionId);
+      else sinImagen.delete(auctionId);
+      socket.to(sala(auctionId)).emit('cam:image', { auctionId, sinImagen: apagada });
     });
 
     socket.on('cam:watch', (payload: Payload) => {

@@ -1,7 +1,9 @@
 import { Fragment, type ReactNode } from 'react';
+import styles from './TextoFormato.module.scss';
 
-// Negrita y cursiva en la descripción de los lotes: el admin escribe
-// **negrita** y *cursiva* (botones B / I en Nuevo/Editar lote) y acá se
+// Negrita, cursiva y listas en la descripción de los lotes: el admin escribe
+// **negrita** y *cursiva* (botones B / I en Nuevo/Editar lote), y los
+// renglones que empiezan con "- " son ítems de una lista. Acá se
 // arman <strong>/<em> con React. Nunca se interpreta HTML del usuario
 // (sin dangerouslySetInnerHTML): todo lo demás queda como texto.
 
@@ -23,7 +25,37 @@ function formatear(texto: string, clave: string): ReactNode[] {
   return partes;
 }
 
-/** Texto con **negrita** y *cursiva* (sin las marcas). */
+// Renglón de lista: "- algo" (o "• algo", si lo pegan de otro lado)
+const ITEM = /^\s*[-•](?:\s+(.*))?$/;
+
+/** Texto con **negrita**, *cursiva* y listas (sin las marcas). */
 export default function TextoFormato({ texto }: { texto: string }) {
-  return <Fragment>{formatear(texto, 'f')}</Fragment>;
+  // Tramos seguidos de texto o de lista
+  const tramos: { lista: boolean; renglones: string[] }[] = [];
+  for (const renglon of texto.split('\n')) {
+    const item = ITEM.exec(renglon);
+    const contenido = item ? (item[1] ?? '').trim() : renglon;
+    if (item && !contenido) continue; // guion solo, sin nada escrito
+    const ultimo = tramos[tramos.length - 1];
+    if (ultimo && ultimo.lista === !!item) ultimo.renglones.push(contenido);
+    else tramos.push({ lista: !!item, renglones: [contenido] });
+  }
+  // <span> con rol de lista y no <ul>: se usa adentro de un <p>
+  return (
+    <Fragment>
+      {tramos.map((t, i) =>
+        t.lista ? (
+          <span key={i} role="list" className={styles.lista}>
+            {t.renglones.map((r, j) => (
+              <span key={j} role="listitem" className={styles.item}>
+                {formatear(r, `l${i}-${j}`)}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <Fragment key={i}>{formatear(t.renglones.join('\n'), `f${i}`)}</Fragment>
+        ),
+      )}
+    </Fragment>
+  );
 }

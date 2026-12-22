@@ -9,7 +9,7 @@ let app: TestApp;
 let A: string; // admin / martillero
 let U: string; // usuario con saldo y datos completos
 let auctionId: string;
-let lot1: { id: string; title: string; startingPrice: string };
+let lot1: { id: string; title: string; bidIncrement: string };
 let lot2: { id: string; title: string };
 let user: ReturnType<TestApp['room']>;
 let spectator: ReturnType<TestApp['room']>;
@@ -43,10 +43,10 @@ describe('Sala en vivo (Socket.io)', () => {
     st = await user.waitFor('auction:state');
     expect(st.lot?.id).toBe(lot1.id);
     // Sin ofertas: el público no ve el precio ("sin base") y la primera
-    // oferta mínima es la base
+    // oferta mínima es el incremento
     expect(st.lot.currentPrice).toBeNull();
     expect(st.lot).not.toHaveProperty('startingPrice');
-    expect(st.lot.minNextBid).toBe(Number(lot1.startingPrice));
+    expect(st.lot.minNextBid).toBe(Number(lot1.bidIncrement));
     expect(typeof st.auction.martillero).toBe('string');
 
     await spectator.waitFor('auction:state');

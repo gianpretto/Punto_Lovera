@@ -79,9 +79,9 @@ export async function createLot(
       bis: data.bis ?? false,
       title: data.title,
       description: data.description ?? '',
-      // Sin ofertas todavía: el precio actual arranca en el precio base
+      // La base es un dato interno: las ofertas arrancan en cero
       startingPrice: String(data.startingPrice ?? 0),
-      currentPrice: String(data.startingPrice ?? 0),
+      currentPrice: '0',
       bidIncrement: data.bidIncrement ? String(data.bidIncrement) : undefined,
     })
     .returning();
@@ -118,7 +118,7 @@ export async function updateLot(
     .set({
       ...rest,
       // Sin ofertas el precio actual es el precio base: se mueven juntos
-      ...(priceChanges ? { startingPrice: String(startingPrice), currentPrice: String(startingPrice) } : {}),
+      ...(priceChanges ? { startingPrice: String(startingPrice) } : {}),
       ...(bidIncrement !== undefined ? { bidIncrement: String(bidIncrement) } : {}),
       updatedAt: new Date(),
     })

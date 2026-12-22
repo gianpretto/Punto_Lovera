@@ -66,7 +66,7 @@ export async function seedDatabase() {
         title: 'Freezer horizontal 4 puertas',
         description: 'Freezer comercial en excelente estado, marca Inelro.',
         startingPrice: '150000',
-        currentPrice: '150000',
+        currentPrice: '0',
         bidIncrement: '5000',
       },
       {
@@ -75,7 +75,7 @@ export async function seedDatabase() {
         title: 'Vitrina exhibidora refrigerada',
         description: 'Vitrina de 2 metros con iluminación LED.',
         startingPrice: '90000',
-        currentPrice: '90000',
+        currentPrice: '0',
         bidIncrement: '5000',
       },
     ]);

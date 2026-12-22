@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import LivePlayer from '../../components/LivePlayer/LivePlayer';
 import CamaraVivo from '../../components/CamaraVivo/CamaraVivo';
 import CarruselFotos from '../../components/lotes/CarruselFotos';
+import TextoFormato from '../../components/ui/TextoFormato';
 import VisorLote from '../../components/lotes/VisorLote';
 import { partirDescripcion, textoNumeroLote, type LoteCatalogo } from '../../components/lotes/lote';
 import { useCamaraEmisor, useCamaraEnSala, useCamaraEspectador } from '../../services/camara';
@@ -85,17 +86,6 @@ interface PostorSala {
 }
 
 // GET /api/subastas/:id/sanciones (moderación de la sala, solo este remate)
-/** Mensaje privado entre un usuario y el martillero (GET /subastas/:id/privados) */
-interface PrivadoApi {
-  id: string;
-  userId: string;
-  user: string;
-  text: string;
-  time: string;
-  staff: boolean;
-  privateUserId: string;
-}
-
 interface SanctionApi {
   id: string;
   userId: string;
@@ -171,8 +161,6 @@ export default function PanelMartillero() {
   const [paseHoras, setPaseHoras] = useState(24);
   const [copiado, setCopiado] = useState<string | null>(null);
   const [sanciones, setSanciones] = useState<SanctionApi[]>([]);
-  const [privados, setPrivados] = useState<PrivadoApi[]>([]);
-  const [respuestas, setRespuestas] = useState<Record<string, string>>({});
   // Correcciones en vivo del lote en remate (vacío = no cambiar)
   const [nuevoPrecio, setNuevoPrecio] = useState('');
   const [nuevoIncremento, setNuevoIncremento] = useState('');
@@ -275,47 +263,6 @@ export default function PanelMartillero() {
     return () => clearInterval(t);
   }, [esMartillero, cargarSanciones]);
 
-  // Mensajes privados de los usuarios al martillero: se refrescan cada 8 s
-  const cargarPrivados = useCallback(async () => {
-    if (!id) return;
-    try {
-      const { messages } = await api.get<{ messages: PrivadoApi[] }>(`/subastas/${id}/privados`);
-      setPrivados(messages);
-    } catch {
-      // se reintenta en la próxima vuelta
-    }
-  }, [id]);
-
-  useEffect(() => {
-    if (!esMartillero) return;
-    cargarPrivados();
-    const t = setInterval(cargarPrivados, 8000);
-    return () => clearInterval(t);
-  }, [esMartillero, cargarPrivados]);
-
-  // Una conversación por usuario (la última arriba)
-  const conversaciones = Object.values(
-    privados.reduce<Record<string, { userId: string; nombre: string; mensajes: PrivadoApi[] }>>((acc, m) => {
-      const c = (acc[m.privateUserId] ??= { userId: m.privateUserId, nombre: '', mensajes: [] });
-      if (!m.staff) c.nombre = m.user;
-      c.mensajes.push(m);
-      return acc;
-    }, {})
-  ).reverse();
-
-  const responderPrivado = async (e: FormEvent, userId: string) => {
-    e.preventDefault();
-    const text = (respuestas[userId] ?? '').trim();
-    if (!text || !id) return;
-    try {
-      await api.post(`/subastas/${id}/privados`, { userId, text });
-      setRespuestas((r) => ({ ...r, [userId]: '' }));
-      cargarPrivados();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo enviar la respuesta.');
-    }
-  };
-
   const accion = async (fn: () => Promise<unknown>, ok?: string) => {
     setError('');
     setAviso('');
@@ -404,9 +351,9 @@ export default function PanelMartillero() {
   const nombreOferta = (b: BidApi) =>
     b.floorBidder ? sala(b.floorBidder.name) : `${b.user.firstName} ${b.user.lastName}`;
   const minimaManual = Boolean(lotActual?.minNextBidManual);
-  // La sala manda el precio sin base para el público: la base sale de la subasta (staff)
+  // Precio base: dato interno para el martillero, no afecta las ofertas (arrancan en cero)
   const baseActual = auction?.lots.find((l) => l.id === lotActual?.id)?.startingPrice;
-  const precioActual = lotActual?.currentPrice ?? (Number(baseActual) || null);
+  const precioActual = lotActual?.currentPrice ?? 0;
 
   // Gana quien va ganando el lote (ya contempla anulaciones y correcciones)
   const adjudicar = () => {
@@ -416,9 +363,15 @@ export default function PanelMartillero() {
       return;
     }
     const quien = ganador;
-    if (!window.confirm(`¿Adjudicar "${lotActual.title}" a ${quien} por ${pesos(precioActual ?? 0)}?`)) return;
-    accion(() => api.post(`/compras/cerrar-lote/${lotActual.id}`), `Lote adjudicado a ${quien}.`);
+    if (!window.confirm(`¿Adjudicar "${lotActual.title}" a ${quien} por ${pesos(precioActual)}?`)) return;
+    accion(() => api.post(`/compras/cerrar-lote/${lotActual.id}`, { monto: precioActual }), `Lote adjudicado a ${quien}.`);
   };
+
+  // Bajar el martillo: cada toque avanza un paso (3, 2, 1) en la pantalla de
+  // todos. Sin tiempos: el ritmo lo pone el martillero. Si entra una oferta,
+  // el conteo se corta solo y vuelve a empezar.
+  const conteo = state?.conteo ?? null;
+  const contar = (valor: number | null) => accion(() => api.post(`/subastas/${id}/conteo`, { valor }));
 
   const siguienteLote = () => accion(() => api.post(`/subastas/${id}/siguiente-lote`));
   const loteAnterior = () => accion(() => api.post(`/subastas/${id}/lote-anterior`));
@@ -603,6 +556,11 @@ export default function PanelMartillero() {
             <>
               <p className={styles.loteNumero}>Lote {textoNumeroLote(lotActual.number, lotActual.bis)}</p>
               <p className={styles.loteTitulo}>{lotActual.title}</p>
+              {lotActual.description?.trim() && (
+                <div key={`desc-${lotActual.id}`} className={styles.loteDescripcion} tabIndex={0} aria-label="Descripción del lote">
+                  <TextoFormato texto={lotActual.description.trim()} />
+                </div>
+              )}
               <div className={styles.fotosLote}>
                 <CarruselFotos
                   key={lotActual.id}
@@ -613,8 +571,8 @@ export default function PanelMartillero() {
               </div>
               <div className={styles.precios}>
                 <div>
-                  <span className={styles.label}>{hayGanador ? 'Precio actual' : 'Sin ofertas · base (interna)'}</span>
-                  <span className={styles.precio}>{precioActual != null ? pesos(precioActual) : 'Sin base'}</span>
+                  <span className={styles.label}>{hayGanador ? 'Precio actual' : 'Precio actual · sin ofertas'}</span>
+                  <span className={styles.precio}>{pesos(precioActual)}</span>
                 </div>
                 <div>
                   <span className={styles.label}>Próxima puja mínima{minimaManual ? ' (a mano)' : ''}</span>
@@ -624,10 +582,38 @@ export default function PanelMartillero() {
               <p className={styles.nota}>
                 Va ganando: <strong>{ganador}</strong> · Incremento{' '}
                 <span className={styles.numero}>{pesos(lotActual.bidIncrement)}</span>
+                {Number(baseActual) > 0 && (
+                  <>
+                    {' '}· Precio base (interno) <span className={styles.numero}>{pesos(Number(baseActual))}</span>
+                  </>
+                )}
               </p>
 
               {conduce && (
                 <>
+                  <div className={styles.martillo}>
+                    {conteo === 1 ? (
+                      <button className={styles.btnMartillo} onClick={adjudicar} disabled={busy || !hayGanador}>
+                        ¡Vendido!
+                      </button>
+                    ) : (
+                      <button
+                        className={styles.btnMartillo}
+                        onClick={() => contar(conteo ? conteo - 1 : 3)}
+                        disabled={busy || state?.auction.status !== 'ACTIVA'}
+                      >
+                        {conteo ? `Contar ${conteo - 1}` : 'Bajar el martillo: contar 3'}
+                      </button>
+                    )}
+                    {conteo != null && (
+                      <>
+                        <span className={styles.conteo} role="status">En pantalla: <strong>{conteo}</strong></span>
+                        <button className={styles.btnGris} onClick={() => contar(null)} disabled={busy}>
+                          Cancelar conteo
+                        </button>
+                      </>
+                    )}
+                  </div>
                   <div className={styles.acciones}>
                     <button className={styles.btnNegro} onClick={adjudicar} disabled={busy || !hayGanador}>
                       Adjudicar lote al mejor postor
@@ -648,7 +634,7 @@ export default function PanelMartillero() {
                       id="corr-precio"
                       className={styles.input}
                       inputMode="numeric"
-                      placeholder={precioActual != null ? pesos(precioActual) : ''}
+                      placeholder={pesos(precioActual)}
                       value={nuevoPrecio}
                       onChange={(e) => setNuevoPrecio(e.target.value)}
                       maxLength={15}
@@ -820,6 +806,7 @@ export default function PanelMartillero() {
                     stream={emisor.local ?? camaraSala.stream}
                     vistaPrevia
                     martilleroSilenciado={emisor.local ? emisor.muteado : camaraSala.muteado}
+                    sinImagen={emisor.local ? emisor.sinImagen : camaraSala.sinImagen}
                     placeholder={<div className={styles.sinVideo}>Cámara apagada</div>}
                   />
                 </div>
@@ -859,6 +846,14 @@ export default function PanelMartillero() {
                   </button>
                 ) : (
                   <div className={styles.acciones}>
+                    {/* Al instante y sin preguntar: es para un apuro */}
+                    <button
+                      className={styles.btnNegro}
+                      onClick={emisor.alternarImagen}
+                      aria-pressed={emisor.sinImagen}
+                    >
+                      {emisor.sinImagen ? 'Volver a mostrar la imagen' : 'Apagar solo la imagen'}
+                    </button>
                     <button
                       className={emisor.muteado ? styles.btnNegro : styles.btnGris}
                       onClick={emisor.alternarMicrofono}
@@ -868,13 +863,21 @@ export default function PanelMartillero() {
                     </button>
                     <button
                       className={styles.btnGris}
-                      onClick={() => window.confirm('¿Apagar la cámara? La sala deja de verte.') && emisor.apagar()}
+                      onClick={() => window.confirm('¿Cortar la transmisión? La sala deja de verte y de escucharte.') && emisor.apagar()}
                     >
-                      Apagar cámara
+                      Cortar transmisión
                     </button>
                   </div>
                 )}
-                {emisor.muteado && <p className={styles.senalNo}>Micrófono silenciado: la sala te ve pero no te escucha.</p>}
+                {(emisor.sinImagen || emisor.muteado) && (
+                  <p className={styles.senalNo}>
+                    {emisor.sinImagen && emisor.muteado
+                      ? 'Imagen apagada y micrófono silenciado: la sala no te ve ni te escucha.'
+                      : emisor.sinImagen
+                        ? 'Imagen apagada: la sala no te ve pero te sigue escuchando.'
+                        : 'Micrófono silenciado: la sala te ve pero no te escucha.'}
+                  </p>
+                )}
                 {conduce && (
                   <p className={styles.nota}>
                     Usa la cámara y el micrófono de este dispositivo. Dejá esta pestaña abierta mientras transmitís. Si
@@ -982,43 +985,6 @@ export default function PanelMartillero() {
       {loteVisor && visor && (
         <VisorLote lote={loteVisor} fotoInicial={visor.foto} onCerrar={() => setVisor(null)} />
       )}
-
-      {/* Mensajes privados de los usuarios (desde el chat de la sala) */}
-      <section className={styles.card}>
-        <h2>Mensajes privados</h2>
-        <p className={styles.nota}>
-          Lo que los usuarios te escriben en privado desde el chat. Tu respuesta la ve solo esa persona.
-        </p>
-        {conversaciones.length === 0 ? (
-          <p className={styles.vacio}>Nadie te escribió en privado todavía.</p>
-        ) : (
-          conversaciones.map((c) => (
-            <div key={c.userId} className={styles.conversacion}>
-              <h3>{c.nombre || 'Usuario'}</h3>
-              <ul className={styles.privados}>
-                {c.mensajes.map((m) => (
-                  <li key={m.id} className={m.staff ? styles.privadoStaff : ''}>
-                    <span className={styles.hora}>{hora(m.time)}</span>
-                    <strong>{m.staff ? 'Vos' : m.user}:</strong> {m.text}
-                  </li>
-                ))}
-              </ul>
-              <form className={styles.correccion} onSubmit={(e) => responderPrivado(e, c.userId)}>
-                <input
-                  className={styles.input}
-                  placeholder={`Responder en privado a ${c.nombre || 'este usuario'}`}
-                  value={respuestas[c.userId] ?? ''}
-                  onChange={(e) => setRespuestas((r) => ({ ...r, [c.userId]: e.target.value }))}
-                  maxLength={500}
-                />
-                <button className={styles.btnChico} type="submit" disabled={!(respuestas[c.userId] ?? '').trim()}>
-                  Enviar
-                </button>
-              </form>
-            </div>
-          ))
-        )}
-      </section>
 
       {/* Moderación: los que el martillero silenció o expulsó desde el chat */}
       <section className={styles.card}>

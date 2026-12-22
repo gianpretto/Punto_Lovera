@@ -196,6 +196,24 @@ igual que una puja normal. Endpoints: `GET/POST /subastas/:id/postores-sala`,
 - **Lote**: descripción, precio base e incremento opcionales. Sin base
   (`starting_price` 0) la primera oferta mínima es el incremento; sin
   incremento, $1.000.
+- **Las ofertas arrancan en cero** (22 dic): `current_price` empieza en 0 y la
+  primera oferta mínima es el incremento, que el martillero va cambiando en
+  vivo. El precio base es solo un dato interno para ellos: no afecta las
+  ofertas (reemplaza a "la primera oferta mínima es la base"; migración 0017).
+- **Bajar el martillo** (22 dic): botón del panel que avanza 3 → 2 → 1 →
+  "¡Vendido!" (adjudica), todo a mano, sin tiempos. `POST /subastas/:id/conteo
+  { valor }`, evento `lot:count` y `conteo` en el estado de la sala; en
+  memoria. Una oferta nueva, anular o cambiar de lote lo corta. Al adjudicar
+  el panel manda `monto`: si entró otra oferta justo antes, no se adjudica.
+- **Apagar solo la imagen** (cámara WebRTC): botón instantáneo del panel; el
+  sonido y las conexiones siguen (`cam:image`, `sinImagen`). "Cortar
+  transmisión" es el que apaga todo.
+- **Listas en la descripción del lote**: botón de lista junto a B / I; cada
+  renglón que empieza con `- ` es un ítem (`TextoFormato`); Enter sigue la lista.
+- **Zoom de fotos** (`components/lotes/FotoZoom`, en la foto sola de
+  `VisorLote`): rueda, pellizco, doble toque, − / + y arrastrar, hasta 6x.
+- **Panel**: descripción del lote debajo del título; se sacó la sección
+  "Mensajes privados" (están en el chat).
 - **Archivar subasta** (`auctions.archived_at`, migración 0016): `PATCH
   /subastas/:id { archived }`. Sale de todas las listas y queda oculta; el
   staff las ve con `?archivadas=1` ("Ver archivadas"). No se puede en vivo.

@@ -165,6 +165,18 @@
   overflow-wrap: break-word;
 }
 
+// Si es muy larga scrollea, así no empuja los controles del remate
+.loteDescripcion {
+  max-height: 168px;
+  margin: 0 0 14px;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 21px;
+  color: t.$gris-texto;
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
 .fotosLote {
   position: relative;
   aspect-ratio: 16 / 10;
@@ -252,6 +264,26 @@
   color: t.$gris-texto;
 }
 
+// Bajar el martillo: el botón que más usa en el remate, bien grande
+.martillo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 14px 0 12px;
+}
+
+.conteo {
+  font-size: 15px;
+
+  strong {
+    font-family: t.$font-destacada;
+    font-weight: 800;
+    font-size: 28px;
+    color: t.$verde;
+  }
+}
+
 .acciones {
   display: flex;
   gap: 10px;
@@ -299,6 +331,7 @@
 }
 
 // Botones como <Boton>: rectangulares; principal verde, secundario contorno
+.btnMartillo,
 .btnNegro,
 .btnGris,
 .btnChico {
@@ -338,6 +371,16 @@
   color: t.$blanco;
   padding: 0 18px;
   font-size: 16px;
+}
+
+.btnMartillo {
+  min-height: 60px;
+  min-width: 250px;
+  background: t.$gris-oscuro;
+  color: t.$blanco;
+  padding: 0 24px;
+  font-size: 20px;
+  font-weight: 700;
 }
 
 .btnGris {
@@ -462,38 +505,6 @@
   color: #b7791f;
   font-weight: 700;
   font-size: 13px !important;
-}
-
-// ---------- Mensajes privados de los usuarios
-
-.conversacion {
-  padding: 14px 0;
-  border-top: 1px solid t.$gris-claro;
-
-  h3 {
-    margin: 0 0 8px;
-    font-size: 15px;
-  }
-}
-
-.privados {
-  list-style: none;
-  margin: 0 0 10px;
-  padding: 0;
-  font-size: 14px;
-  line-height: 20px;
-
-  li {
-    padding: 4px 0;
-  }
-
-  .hora {
-    margin-right: 8px;
-  }
-}
-
-.privadoStaff {
-  color: t.$verde;
 }
 
 // Postores de sala: [nombre editable] [Ofertar $ mínima]

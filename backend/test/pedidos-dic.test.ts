@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { crearPostor, startTestApp, type TestApp } from './helpers/app';
 
@@ -74,6 +75,81 @@ describe('Lote sin base, incremento ni descripción', () => {
   });
 });
 
+describe('Las ofertas arrancan en cero', () => {
+  it('el martillero marca el paso con el incremento; la base no cuenta', async () => {
+    const { id } = await crear();
+    const { lot } = (
+      await app.api('POST', `/subastas/${id}/lotes`, { number: 1, title: 'Horno', startingPrice: 700000 }, A)
+    ).data;
+    await app.api('PATCH', `/subastas/${id}`, { status: 'ACTIVA' }, A);
+    const incremento = async (bidIncrement: number) =>
+      (await app.api('PATCH', `/subastas/${id}/lotes/${lot.id}/vivo`, { bidIncrement }, A)).data.lot;
+    const ofertar = async (amount: number) =>
+      (await app.api('POST', `/subastas/${id}/lotes/${lot.id}/pujas`, { amount }, U)).status;
+
+    expect((await incremento(100000)).minNextBid).toBe(100000);
+    expect(await ofertar(99999)).toBe(400);
+    expect(await ofertar(100000)).toBe(201);
+    expect((await incremento(50000)).minNextBid).toBe(150000);
+  });
+});
+
+describe('Migración 0017: lotes que ya tenían la base como precio', () => {
+  it('pone en cero solo los que no tienen ofertas ni se vendieron', async () => {
+    const { id } = await crear();
+    const ids: string[] = [];
+    for (const number of [1, 2, 3])
+      ids.push((await app.api('POST', `/subastas/${id}/lotes`, { number, title: `L${number}`, startingPrice: 10000 }, A)).data.lot.id);
+    await app.sql('UPDATE lots SET current_price = 10000 WHERE auction_id = $1', [id]);
+    await app.sql('UPDATE lots SET sold = true WHERE id = $1', [ids[1]]);
+    await app.sql('UPDATE lots SET leader_id = (SELECT id FROM users LIMIT 1) WHERE id = $1', [ids[2]]);
+    await app.sql(readFileSync('src/db/migrations/0017_ofertas_desde_cero.sql', 'utf8'));
+    const filas = await app.sql<{ p: string; b: string }>(
+      'SELECT current_price AS p, starting_price AS b FROM lots WHERE auction_id = $1 ORDER BY number',
+      [id]
+    );
+    expect(filas.map((f) => Number(f.p))).toEqual([0, 10000, 10000]);
+    expect(filas.map((f) => Number(f.b))).toEqual([10000, 10000, 10000]);
+  });
+});
+
+describe('Bajar el martillo: conteo 3, 2, 1 a mano', () => {
+  it('avanza de a uno, lo ve la sala y se corta con una oferta', async () => {
+    const { id } = await crear();
+    const { lot } = (await app.api('POST', `/subastas/${id}/lotes`, { number: 1, title: 'Cafetera' }, A)).data;
+    const contar = (valor: number | null) => app.api('POST', `/subastas/${id}/conteo`, { valor }, A);
+    expect((await contar(3)).status).toBe(400); // todavía no está abierta
+    await app.api('PATCH', `/subastas/${id}`, { status: 'ACTIVA' }, A);
+
+    const sala = app.room({ token: U });
+    sala.emit('auction:join', { auctionId: id });
+    expect((await sala.waitFor('auction:state')).conteo).toBeNull();
+
+    expect((await contar(2)).status).toBe(400); // no se saltea pasos
+    for (const n of [3, 2]) {
+      expect((await contar(n)).status).toBe(200);
+      expect(await sala.waitFor('lot:count', (c) => c.conteo === n)).toEqual({ lotId: lot.id, precio: null, conteo: n });
+    }
+    // El que entra en el medio lo ve
+    const tarde = app.room({ token: A });
+    tarde.emit('auction:join', { auctionId: id });
+    expect((await tarde.waitFor('auction:state')).conteo).toBe(2);
+
+    // Entra una oferta: hay que empezar de nuevo
+    expect((await app.api('POST', `/subastas/${id}/lotes/${lot.id}/pujas`, { amount: 1000 }, U)).status).toBe(201);
+    expect((await contar(1)).status).toBe(400);
+    for (const n of [3, 2, 1]) expect((await contar(n)).status).toBe(200);
+    expect((await sala.waitFor('lot:count', (c) => c.conteo === 1)).precio).toBe(1000);
+    // Cancelar
+    expect((await contar(null)).status).toBe(200);
+    expect((await contar(2)).status).toBe(400);
+
+    // Si el precio ya no es el que vio el martillero, no se adjudica
+    expect((await app.api('POST', `/compras/cerrar-lote/${lot.id}`, { monto: 900 }, A)).status).toBe(400);
+    expect((await app.api('POST', `/compras/cerrar-lote/${lot.id}`, { monto: 1000 }, A)).status).toBe(201);
+  });
+});
+
 describe('Moderador: administra y modera, pero no conduce el remate', () => {
   it('no puede conducir (403)', async () => {
     expect((await app.api('GET', '/auth/me', null, M)).data.user.role).toBe('MARTILLERO');
@@ -84,6 +160,7 @@ describe('Moderador: administra y modera, pero no conduce el remate', () => {
     const intentos: [string, string, unknown][] = [
       ['POST', `/compras/cerrar-lote/${lots[0].id}`, {}],
       ['PATCH', `${base}/lote-actual`, { lotId: lots[1].id }],
+      ['POST', `${base}/conteo`, { valor: 3 }],
       ['POST', `${base}/siguiente-lote`, {}],
       ['POST', `${base}/lote-anterior`, {}],
       ['PATCH', `${base}/lotes/${lots[0].id}/vivo`, { currentPrice: 5 }],
