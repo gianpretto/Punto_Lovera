@@ -223,8 +223,16 @@ $una-columna: 900px;
 //   [ barra para ofertar             ] [ chat   ]
 // Una columna: cámara → fotos → ofertar → chat → descripción.
 .escenario {
+  // Alto de la foto: lo que deja libre la ventana, y como mínimo lo que ocupan
+  // la cámara y el chat. Su columna no pasa del ancho 16:9 de ese alto (si
+  // no, franjas negras a los costados); en pantallas anchas el resto se lo
+  // lleva la descripción.
+  --alto-minimo: 462px;
+  --alto-foto: max(var(--alto-minimo), calc(100svh - var(--fuera-del-video)));
+  --ancho-foto: calc(var(--alto-foto) * 16 / 9);
+
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 360px;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, var(--ancho-foto)) 360px;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     'desc fotos cam'
@@ -234,7 +242,15 @@ $una-columna: 900px;
   margin-top: 20px;
 
   @media (max-width: 1200px) {
-    grid-template-columns: 220px minmax(0, 1fr) 300px;
+    --alto-minimo: 430px;
+    grid-template-columns: minmax(220px, 1fr) minmax(0, var(--ancho-foto)) 300px;
+  }
+
+  // Ventana baja (notebook): cámara y chat más chicos, para que la foto entre
+  // justa y la barra para ofertar quede más arriba
+  @media (max-height: 760px) and (min-width: 1201px) {
+    --alto-minimo: 390px;
+    grid-template-columns: minmax(260px, 1fr) minmax(0, var(--ancho-foto)) 300px;
   }
 
   @include una-columna {
@@ -250,11 +266,27 @@ $una-columna: 900px;
 
   // Pantalla completa: toda la sala, sin el header del sitio
   &:fullscreen {
-    --fuera-del-video: 200px;
+    // La barra para ofertar y los márgenes: la foto ocupa el resto del alto
+    --fuera-del-video: 150px;
+    --alto-minimo: 0px;
     margin: 0;
     padding: 16px;
     overflow-y: auto;
     @include t.fondo-patron(t.$fondo);
+
+    // En monitores 16:9 sobra alto: blanco como el resto, no franjas negras
+    .video {
+      background: t.$blanco;
+    }
+
+    // Ultrawide: el ancho que sobra se reparte entre los dos costados
+    @media (min-width: 1201px) {
+      grid-template-columns: minmax(260px, 1fr) minmax(0, var(--ancho-foto)) minmax(300px, 1fr);
+    }
+
+    @media (min-width: 901px) and (max-width: 1200px) {
+      --fuera-del-video: 227px;
+    }
   }
 }
 
@@ -285,6 +317,10 @@ $una-columna: 900px;
   min-width: 0;
   min-height: 240px;
 
+  @media (max-height: 760px) and (min-width: 1201px) {
+    min-height: 200px;
+  }
+
   @include una-columna {
     min-height: 0;
   }
@@ -297,18 +333,26 @@ $una-columna: 900px;
   grid-area: fotos;
   position: relative;
   min-width: 0;
-  // Formato de las fotos (16:9), sin pasarse del alto de la pantalla (así la
-  // barra para ofertar queda a la vista). Si la columna de la cámara + chat
-  // es más alta, se estira (align-self) en vez de dejar un hueco.
-  aspect-ratio: 16 / 9;
-  max-height: max(320px, calc(100svh - var(--fuera-del-video)));
   align-self: stretch;
   background: t.$negro;
   box-shadow: $sombra;
   overflow: hidden;
 
+  // La caja llena siempre su celda; el alto lo pide este espaciador 16:9. (Con
+  // aspect-ratio en la caja, al estirarse se ensanchaba y se metía debajo de
+  // la cámara y el chat, o quedaba más angosta que la columna.)
+  &::before {
+    content: '';
+    display: block;
+    aspect-ratio: 16 / 9;
+    max-width: 100%;
+    max-height: var(--alto-foto);
+  }
+
   @include una-columna {
-    max-height: none;
+    &::before {
+      max-height: none;
+    }
   }
 }
 
@@ -1385,10 +1429,6 @@ $una-columna: 900px;
 
   .escenario {
     margin-top: 12px;
-  }
-
-  .video {
-    max-height: max(260px, calc(100svh - var(--fuera-del-video)));
   }
 }
 
